@@ -71,6 +71,10 @@ const HANDLED_TYPES = new Set([
 /** Steps that mutate extranet state — skipped (reported) in dry-run mode. */
 const MUTATING_TYPES = new Set(["click", "fill", "select", "check", "press"]);
 
+/** Retry attempts for onError: "retry", with linear backoff (500 ms × attempt). */
+const MAX_RETRIES = 3;
+const RETRY_BACKOFF_MS = 500;
+
 /**
  * The scenario interpreter: linear steps, values/templating, conditionals
  * (if/else, `when` guards) and loops (forEach over locators or value lists,
@@ -153,7 +157,7 @@ export class Interpreter {
     }
 
     try {
-      await this.execute(step, ctx, timeoutMs);
+      await this.executeWithPolicy(step, ctx, timeoutMs);
       ctx.emit({ kind: "step_end", level: "debug", stepId: step.id, stepType: step.type, status: "ok", message: "ok" });
     } catch (e) {
       if (e instanceof BreakSignal || e instanceof ContinueSignal) throw e;
@@ -252,6 +256,31 @@ export class Interpreter {
         throw new ContinueSignal();
       default:
         throw new AppError("E_INTERNAL", `Unhandled step type ${(step as AnyStep).type}`);
+    }
+  }
+
+  /** onError policy: "stop" runs once; "retry" re-runs with linear backoff. */
+  private async executeWithPolicy(step: AnyStep, ctx: RunContext, timeoutMs: number): Promise<void> {
+    const attempts = step.onError === "retry" ? MAX_RETRIES : 1;
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      try {
+        await ctx.controller.checkpoint();
+        await this.execute(step, ctx, timeoutMs);
+        return;
+      } catch (e) {
+        if (e instanceof BreakSignal || e instanceof ContinueSignal) throw e;
+        const last = attempt === attempts;
+        if (last || step.onError !== "retry") throw e;
+        ctx.emit({
+          kind: "log",
+          level: "warn",
+          stepId: step.id,
+          stepType: step.type,
+          message: `attempt ${attempt}/${attempts} failed, retrying: ${toAppError(e).message}`,
+          data: { attempt },
+        });
+        await new Promise((r) => setTimeout(r, RETRY_BACKOFF_MS * attempt));
+      }
     }
   }
 

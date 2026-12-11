@@ -2,7 +2,7 @@
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CdpBrowserProvider } from "@abm/browser";
 import { createLogger, loadConfig, toAppError } from "@abm/core";
-import { Database, DatasetRepo, RunRepo, ScenarioRepo } from "@abm/storage";
+import { Database, DatasetRepo, RunLock, RunRepo, ScenarioRepo } from "@abm/storage";
 import { mkdirSync } from "node:fs";
 import { buildServer } from "./server.js";
 import { RunManager } from "./run-manager.js";
@@ -19,7 +19,7 @@ async function main() {
     datasets: new DatasetRepo(db),
   };
   const provider = new CdpBrowserProvider(config, log);
-  const runManager = new RunManager({ ...repos, provider, config, log });
+  const runManager = new RunManager({ ...repos, runLock: new RunLock(db), provider, config, log });
 
   const server = buildServer({ provider, log, config, db, repos, runManager });
 

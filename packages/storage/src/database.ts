@@ -1,5 +1,7 @@
 import DatabaseConstructor from "better-sqlite3";
 import type { Database as SqliteDb } from "better-sqlite3";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 
 const MIGRATIONS: string[] = [
   // 001 initial schema
@@ -46,6 +48,11 @@ const MIGRATIONS: string[] = [
     records_json TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS run_locks (
+    id TEXT PRIMARY KEY DEFAULT 'global',
+    run_id TEXT NOT NULL,
+    acquired_at TEXT NOT NULL
+  );
   `,
 ];
 
@@ -53,6 +60,7 @@ export class Database {
   readonly db: SqliteDb;
 
   constructor(dbPath: string) {
+    mkdirSync(dirname(dbPath), { recursive: true }); // roadmap_v2 R6
     this.db = new DatabaseConstructor(dbPath);
     this.db.pragma("journal_mode = WAL");
     this.migrate();
@@ -71,5 +79,25 @@ export class Database {
 
   close(): void {
     this.db.close();
+  }
+
+  /** Purge runs (and their events) older than maxAgeDays; returns deleted run count. */
+  purgeOldData(maxAgeDays: number): number {
+    if (maxAgeDays <= 0) return 0;
+    const cutoff = new Date(Date.now() - maxAgeDays * 86_400_000).toISOString();
+    const oldRuns = this.db
+      .prepare<{ cutoff: string }, { id: string }>("SELECT id FROM runs WHERE started_at < @cutoff")
+      .all({ cutoff });
+    if (oldRuns.length === 0) return 0;
+    const deleteEvents = this.db.prepare("DELETE FROM run_events WHERE run_id = ?");
+    const deleteRun = this.db.prepare("DELETE FROM runs WHERE id = ?");
+    const tx = this.db.transaction((ids: string[]) => {
+      for (const id of ids) {
+        deleteEvents.run(id);
+        deleteRun.run(id);
+      }
+    });
+    tx(oldRuns.map((r) => r.id));
+    return oldRuns.length;
   }
 }

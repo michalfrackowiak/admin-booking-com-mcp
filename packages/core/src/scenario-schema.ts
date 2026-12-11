@@ -140,19 +140,21 @@ export type AnyStep = z.infer<typeof stepUnionSchema> & { steps?: unknown[] };
  * recursion over nested containers happens here so the top-level schema can
  * stay a plain discriminated union.
  */
-export function parseSteps(steps: unknown[]): AnyStep[] {
-  return steps.map((raw) => {
+export function parseSteps(steps: unknown[], idPrefix = ""): AnyStep[] {
+  return steps.map((raw, index) => {
     const step = stepUnionSchema.parse(raw) as AnyStep;
     if (step.type === "wait" && step.ms === undefined && step.selector === undefined) {
       throw new AppError("E_SCHEMA_VALIDATION", "wait step needs ms or selector");
     }
+    // stable auto-ids so run events correlate to steps even after edits (roadmap_v2 R3)
+    if (!step.id) (step as { id: string }).id = `${idPrefix}s${index + 1}`;
     if (step.type === "group") {
-      (step as { steps: unknown[] }).steps = parseSteps(step.steps ?? []);
+      (step as { steps: unknown[] }).steps = parseSteps(step.steps ?? [], `${step.id}.`);
     } else if (step.type === "if") {
-      (step as { then: unknown[] }).then = parseSteps(step.then ?? []);
-      if (step.else) (step as { else: unknown[] }).else = parseSteps(step.else);
+      (step as { then: unknown[] }).then = parseSteps(step.then ?? [], `${step.id}.`);
+      if (step.else) (step as { else: unknown[] }).else = parseSteps(step.else, `${step.id}.`);
     } else if (step.type === "forEach") {
-      (step as { do: unknown[] }).do = parseSteps(step.do ?? []);
+      (step as { do: unknown[] }).do = parseSteps(step.do ?? [], `${step.id}.`);
     }
     return step;
   });

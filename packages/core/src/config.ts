@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { homedir } from "node:os";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { AppError } from "./errors.js";
 
@@ -17,6 +17,10 @@ export const configSchema = z.object({
   logLevel: z.enum(["trace", "debug", "info", "warn", "error"]).default("info"),
   /** Where exports (XLSX/CSV/JSON) are written. */
   exportDir: z.string().default(join(homedir(), ".admin-booking-com-mcp", "exports")),
+  /** Purge runs+events older than this many days on server start (0 = keep all). (roadmap_v2 R5) */
+  retentionDays: z.number().int().min(0).max(3650).default(30),
+  /** Prune failure screenshots beyond this count on server start (0 = keep all). */
+  maxScreenshots: z.number().int().min(0).max(10_000).default(200),
   /** SQLite database file. */
   dbPath: z.string().default(join(homedir(), ".admin-booking-com-mcp", "data.db")),
   /** Global per-step timeout in ms. */
@@ -65,6 +69,7 @@ export function loadConfig(overrides: ConfigInput = {}): Config {
     });
   }
   parsed.data.exportDir = resolve(parsed.data.exportDir);
+  if (!existsSync(parsed.data.exportDir)) mkdirSync(parsed.data.exportDir, { recursive: true });
   parsed.data.dbPath = resolve(parsed.data.dbPath);
   return parsed.data;
 }

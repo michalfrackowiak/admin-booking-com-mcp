@@ -1,7 +1,9 @@
+import { readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import { AppError, Interpreter, RunController, toAppError, type AnyStep, type Config, type Logger, type RunEvent, type StepExecutor } from "@abm/core";
 import { exportRecords } from "@abm/exporters";
+import type { RunLock } from "@abm/storage";
 import type { CdpBrowserProvider } from "@abm/browser";
 import { createPlaywrightExecutor } from "@abm/browser";
 import type { DatasetRepo, RunRepo, RunStatus, ScenarioRepo } from "@abm/storage";
@@ -17,6 +19,8 @@ export interface RunSummary {
 export interface RunOptions {
   params?: Record<string, unknown>;
   dryRun?: boolean;
+  /** Take over a stale cross-process lock deliberately. */
+  force?: boolean;
 }
 
 /** Timestamped file naming for exports. */
@@ -43,6 +47,7 @@ export class RunManager {
       scenarios: ScenarioRepo;
       runs: RunRepo;
       datasets: DatasetRepo;
+      runLock?: RunLock;
       provider: CdpBrowserProvider;
       config: Config;
       log: Logger;
@@ -55,6 +60,33 @@ export class RunManager {
     return this.active !== null;
   }
 
+  /** One-off maintenance: purge old runs/events + prune screenshots (roadmap_v2 R5). Call at server start. */
+  maintain(): void {
+    const days = this.deps.config.retentionDays ?? 30;
+    const purged = this.deps.runs.purgeOld?.(days) ?? 0;
+    if (purged > 0) this.deps.log.info(`retention: purged ${purged} old runs`);
+    this.pruneScreenshots(this.deps.config.maxScreenshots ?? 200);
+  }
+
+  /** Prune failure screenshots beyond maxScreenshots (newest kept). */
+  private pruneScreenshots(max: number): void {
+    if (max <= 0) return;
+    try {
+      const files: string[] = readdirSync(join(this.deps.config.exportDir, "screenshots"), { recursive: true })
+        .filter((f): f is string => typeof f === "string")
+        .filter((f) => f.endsWith(".png"));
+      const withMtime = files
+        .map((f) => ({ f, m: statSync(join(this.deps.config.exportDir, "screenshots", f)).mtimeMs }))
+        .sort((a, b) => b.m - a.m);
+      for (const { f } of withMtime.slice(max)) rmSync(join(this.deps.config.exportDir, "screenshots", f));
+    } catch { /* screenshot dir may not exist yet */ }
+  }
+
+  /** Try to acquire the cross-process run lock (roadmap_v2 R4). */
+  private acquireLock(runId: string, force: boolean): void {
+    if (this.deps.runLock) this.deps.runLock.acquire(runId, force);
+  }
+
   /** Run a scenario to completion. Only one run may be active at a time. */
   async run(scenarioId: string, options: RunOptions = {}): Promise<RunSummary> {
     if (this.active) {
@@ -64,6 +96,7 @@ export class RunManager {
     }
     const scenario = this.deps.scenarios.getOrThrow(scenarioId);
     const runId = this.deps.runs.start(scenarioId, options.params ?? {}, options.dryRun ?? false);
+    this.acquireLock(runId, options.force ?? false);
     this.lastRunIdField = runId;
     const controller = new RunController();
     this.active = { runId, controller };
@@ -134,6 +167,7 @@ export class RunManager {
       return { runId, status, events: eventCount, error: err.message, datasets: {} };
     } finally {
       this.active = null;
+      if (this.deps.runLock) this.deps.runLock.release(runId);
     }
   }
 

@@ -18,6 +18,11 @@ export interface RunRecord {
 export class RunRepo {
   constructor(private readonly db: Database) {}
 
+  /** Purge runs (and events) older than maxAgeDays; returns deleted count. */
+  purgeOld(maxAgeDays: number): number {
+    return this.db.purgeOldData(maxAgeDays);
+  }
+
   start(scenarioId: string, params: Record<string, unknown>, dryRun: boolean): string {
     const id = randomUUID();
     this.db.db

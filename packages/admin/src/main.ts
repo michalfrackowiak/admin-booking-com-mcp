@@ -3,7 +3,7 @@
 // and the SQLite database (WAL) with the MCP server process.
 import { CdpBrowserProvider } from "@abm/browser";
 import { createLogger, loadConfig, toAppError } from "@abm/core";
-import { Database, DatasetRepo, RunRepo, ScenarioRepo } from "@abm/storage";
+import { Database, DatasetRepo, RunLock, RunRepo, ScenarioRepo } from "@abm/storage";
 import { RunManager } from "@abm/mcp-server";
 import { mkdirSync } from "node:fs";
 import { createAdminServer } from "./api.js";
@@ -17,7 +17,7 @@ async function main() {
   const db = new Database(config.dbPath);
   const repos = { scenarios: new ScenarioRepo(db), runs: new RunRepo(db), datasets: new DatasetRepo(db) };
   const provider = new CdpBrowserProvider(config, log);
-  const runManager = new RunManager({ ...repos, provider, config, log });
+  const runManager = new RunManager({ ...repos, runLock: new RunLock(db), provider, config, log });
 
   const server = createAdminServer({ provider, config, log, db, repos, runManager });
   server.listen(port, "127.0.0.1", () => {

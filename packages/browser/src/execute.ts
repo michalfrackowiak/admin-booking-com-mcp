@@ -1,4 +1,4 @@
-import type { Locator, Page } from "playwright-core";
+import type { Frame, Locator, Page } from "playwright-core";
 import { AppError } from "@abm/core";
 import { toCandidates, type StepExecutor, type LoopElement } from "@abm/core";
 import type { LocatorCandidate } from "@abm/core";
@@ -15,7 +15,7 @@ export interface ResolvedLocator {
  * Each candidate kind maps to the highest-level Playwright API so role/label/
  * text candidates are semantic, not structural.
  */
-function resolveCandidate(root: Page | Locator, candidate: LocatorCandidate): Locator {
+function resolveCandidate(root: Page | Frame | Locator, candidate: LocatorCandidate): Locator {
   switch (candidate.kind) {
     case "role":
       return root.getByRole(candidate.role as never, candidate.name !== undefined ? { name: candidate.name } : {});
@@ -36,6 +36,36 @@ function resolveCandidate(root: Page | Locator, candidate: LocatorCandidate): Lo
  * Try candidates in order; the first one that attaches within its slice of the
  * timeout wins. Throws E_LOCATOR_NOT_FOUND listing all tried candidates.
  */
+/**
+ * Frame-aware top-level resolution (roadmap_v2 R1): try the main frame first,
+ * then every other live frame. The extranet renders content inside iframes.
+ */
+export async function resolveAcrossFrames(
+  page: Page,
+  candidates: LocatorCandidate[],
+  timeoutMs: number,
+): Promise<ResolvedLocator> {
+  const main = page.mainFrame();
+  const otherFrames = page
+    .frames()
+    .filter((f) => f !== main && f.url() !== "" && f.url() !== "about:blank");
+  const roots: Frame[] = [main, ...otherFrames];
+  const slice = Math.max(200, Math.floor(timeoutMs / Math.max(1, candidates.length) / Math.max(1, roots.length)));
+  const tried: string[] = [];
+  for (const frame of roots) {
+    for (const candidate of candidates) {
+      const locator = resolveCandidate(frame, candidate);
+      try {
+        await locator.first().waitFor({ state: "attached", timeout: slice });
+        return { locator: locator.first(), base: locator, candidate };
+      } catch {
+        tried.push(describeCandidate(candidate) + (frame === main ? "" : ` (frame ${frame.url()})`));
+      }
+    }
+  }
+  throw new AppError("E_LOCATOR_NOT_FOUND", "No locator candidate matched in any frame", { tried });
+}
+
 export async function resolveWithFallback(
   root: Page | Locator,
   candidates: LocatorCandidate[],
@@ -74,9 +104,9 @@ export function describeCandidate(candidate: LocatorCandidate): string {
 
 /** Loop element backed by a Playwright locator (one forEach iteration). */
 export class PlaywrightLoopElement implements LoopElement {
-  constructor(readonly pwLocator: Locator) {}
+  constructor(readonly pwLocator: Locator, readonly timeoutMs: number = 2000) {}
   async text(): Promise<string> {
-    return (await this.pwLocator.textContent({ timeout: 2000 })) ?? "";
+    return (await this.pwLocator.textContent({ timeout: this.timeoutMs })) ?? "";
   }
 }
 
@@ -88,14 +118,17 @@ export function createPlaywrightExecutor(page: Page): StepExecutor {
     timeoutMs: number,
   ): Promise<ResolvedLocator> {
     type Spec = Parameters<StepExecutor["click"]>[0];
-    let root: Page | Locator;
+    let root: Frame | Page | Locator;
     if (within === undefined) {
       root = page;
     } else if (within instanceof PlaywrightLoopElement) {
       root = within.pwLocator;
     } else {
-      root = (await resolveWithFallback(page, toCandidates(within as Spec), timeoutMs)).locator;
+      root = (await resolveAcrossFrames(page, toCandidates(within as Spec), timeoutMs)).locator;
     }
+    // top-level targets search every frame; targets rooted at a within-element
+    // (or a within-locator bound to a frame) search that subtree only
+    if (root === page) return resolveAcrossFrames(page, toCandidates(locatorSpec), timeoutMs);
     return resolveWithFallback(root, toCandidates(locatorSpec), timeoutMs);
   }
 
@@ -130,13 +163,13 @@ export function createPlaywrightExecutor(page: Page): StepExecutor {
     },
     async wait(selector, ms, timeoutMs) {
       if (selector) {
-        await resolveWithFallback(page, toCandidates(selector), timeoutMs);
+        await resolveAcrossFrames(page, toCandidates(selector), timeoutMs);
       } else {
         await page.waitForTimeout(ms ?? 0);
       }
     },
     async assertVisible(locatorSpec, timeoutMs) {
-      const { locator, candidate } = await resolveWithFallback(page, toCandidates(locatorSpec), timeoutMs);
+      const { locator, candidate } = await resolve(locatorSpec, undefined, timeoutMs);
       const visible = await locator.isVisible();
       if (!visible) {
         throw new AppError("E_ASSERTION_FAILED", "Element is not visible", { matched: describeCandidate(candidate) });
@@ -144,17 +177,17 @@ export function createPlaywrightExecutor(page: Page): StepExecutor {
     },
     async assertHidden(locatorSpec, timeoutMs) {
       try {
-        await resolveWithFallback(page, toCandidates(locatorSpec), timeoutMs);
+        await resolve(locatorSpec, undefined, timeoutMs);
       } catch {
         return; // not found at all counts as hidden
       }
-      const { locator } = await resolveWithFallback(page, toCandidates(locatorSpec), timeoutMs);
+      const { locator } = await resolve(locatorSpec, undefined, timeoutMs);
       if (await locator.isVisible()) {
         throw new AppError("E_ASSERTION_FAILED", "Element is visible but expected hidden");
       }
     },
     async assertText(locatorSpec, expected, timeoutMs) {
-      const { locator, candidate } = await resolveWithFallback(page, toCandidates(locatorSpec), timeoutMs);
+      const { locator, candidate } = await resolve(locatorSpec, undefined, timeoutMs);
       const actual = await locator.textContent({ timeout: timeoutMs });
       if (actual === null || !actual.includes(expected)) {
         throw new AppError("E_ASSERTION_FAILED", `Text assertion failed`, {
@@ -179,9 +212,9 @@ export function createPlaywrightExecutor(page: Page): StepExecutor {
       return locator.getAttribute(name, { timeout: timeoutMs });
     },
     async elements(locatorSpec, timeoutMs) {
-      const { base } = await resolveWithFallback(page, toCandidates(locatorSpec), timeoutMs);
+      const { base } = await resolveAcrossFrames(page, toCandidates(locatorSpec), timeoutMs);
       const count = await base.count();
-      return Array.from({ length: count }, (_v, i) => new PlaywrightLoopElement(base.nth(i)));
+      return Array.from({ length: count }, (_v, i) => new PlaywrightLoopElement(base.nth(i), timeoutMs));
     },
     async screenshot() {
       try {

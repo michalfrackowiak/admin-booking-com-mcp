@@ -1,0 +1,25 @@
+{
+  "name": "@abm/mcp-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "admin-booking-com-mcp": "./dist/main.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@abm/browser": "workspace:*",
+    "@abm/core": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "playwright-core": "1.49.1",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "admin-booking-com-mcp",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Local MCP server that records and replays admin scenarios on the Booking.com extranet",
+  "license": "UNLICENSED",
+  "packageManager": "pnpm@9.12.3",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b --dry",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "spike:cdp": "node scripts/spike/cdp-attach.mjs --launch",
+    "serve:mock": "node packages/mock-extranet/serve.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.0"
+  }
+}

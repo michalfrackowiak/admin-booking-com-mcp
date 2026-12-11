@@ -1,0 +1,26 @@
+{
+  "name": "@abm/admin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "admin-booking-admin": "./dist/main.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@abm/browser": "workspace:*",
+    "@abm/core": "workspace:*",
+    "@abm/mcp-server": "workspace:*",
+    "@abm/storage": "workspace:*",
+    "playwright-core": "1.49.1",
+    "@abm/recorder": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0"
+  }
+}

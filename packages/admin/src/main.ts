@@ -1,0 +1,37 @@
+#!/usr/bin/env node
+// Standalone admin panel: http://127.0.0.1:<port> — shares the browser (CDP)
+// and the SQLite database (WAL) with the MCP server process.
+import { CdpBrowserProvider } from "@abm/browser";
+import { createLogger, loadConfig, toAppError } from "@abm/core";
+import { Database, DatasetRepo, RunRepo, ScenarioRepo } from "@abm/storage";
+import { RunManager } from "@abm/mcp-server";
+import { mkdirSync } from "node:fs";
+import { createAdminServer } from "./api.js";
+
+async function main() {
+  const config = loadConfig();
+  const log = createLogger(config.logLevel).child({ module: "admin" });
+  const port = Number(process.argv[2] ?? process.env["BOOKING_MCP_ADMIN_PORT"] ?? 8765);
+
+  mkdirSync(config.exportDir, { recursive: true });
+  const db = new Database(config.dbPath);
+  const repos = { scenarios: new ScenarioRepo(db), runs: new RunRepo(db), datasets: new DatasetRepo(db) };
+  const provider = new CdpBrowserProvider(config, log);
+  const runManager = new RunManager({ ...repos, provider, config, log });
+
+  const server = createAdminServer({ provider, config, log, db, repos, runManager });
+  server.listen(port, "127.0.0.1", () => {
+    log.info(`admin panel on http://127.0.0.1:${port}`);
+  });
+
+  process.on("SIGINT", () => {
+    runManager.cancel();
+    void provider.detach().then(() => process.exit(0));
+  });
+}
+
+main().catch((e) => {
+  const err = toAppError(e);
+  console.error(JSON.stringify(err.toJSON()));
+  process.exit(1);
+});

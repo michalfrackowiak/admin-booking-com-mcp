@@ -30,6 +30,12 @@ export function exportFileName(name: string, format: string, at = new Date()): s
  */
 export class RunManager {
   private active: { runId: string; controller: RunController } | null = null;
+  private lastRunIdField: string | null = null;
+
+  /** Id of the most recently started run (set before the first await resolves). */
+  get lastRunId(): string | null {
+    return this.lastRunIdField;
+  }
 
   constructor(
     private readonly deps: {
@@ -57,6 +63,7 @@ export class RunManager {
     }
     const scenario = this.deps.scenarios.getOrThrow(scenarioId);
     const runId = this.deps.runs.start(scenarioId, options.params ?? {}, options.dryRun ?? false);
+    this.lastRunIdField = runId;
     const controller = new RunController();
     this.active = { runId, controller };
     const log = this.deps.log.child({ module: "run", runId, scenarioId });

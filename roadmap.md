@@ -226,6 +226,8 @@ Tasks:
 
 **Acceptance:** the "price by room type" scenario from section 4 runs correctly on the mock extranet for all room types.
 
+**Status: ✅ implemented (2026-12).** Sandboxed expression engine in `packages/core/src/expressions.ts` (hand-written tokenizer/parser — no `eval`, no dynamic member access; literals, dotted scope identifiers, arithmetic/comparison/logical operators with precedence, helper functions: contains, startsWith, endsWith, lower, upper, trim, toNumber, count, isEmpty, abs, min, max, round). `when` guards on every step; `if`/`else`; `setValue`; `callScenario` with params (values inherited, vars isolated); templating `{{values.x}}`/`{{params.x}}`/`{{vars.x}}`/`{{item.field}}`.
+
 ### Phase 5 – Loops (1.5 weeks)
 
 Tasks:
@@ -236,6 +238,8 @@ Tasks:
 - Error policy per iteration (skip item and log, or abort).
 
 **Acceptance:** nested loop (properties → rooms) with conditionals completes on fixtures, survives a DOM re-render mid-loop, and logs per-item results.
+
+**Status: ✅ implemented (2026-12).** `forEach` over locators (elements captured per iteration as opaque loop elements; `within: "item"` scopes nested steps to the current element) and over value lists (`valueRef`); loop variables `{itemAs: {index, text}}` + `index`; `maxIterations` guard; `break`/`continue` via control-flow signals caught by the innermost loop; nesting works; per-iteration `checkpoint()` honors pause/cancel; re-query semantics verified by the mock extranet's save-triggered re-render. Automated tests cover value loops, element loops with conditional fills (real Chrome vs mock extranet), break/continue and nested loops.
 
 ### Phase 6 – Data extraction and export (1 week)
 

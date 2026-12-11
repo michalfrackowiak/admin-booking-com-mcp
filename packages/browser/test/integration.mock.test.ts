@@ -45,6 +45,7 @@ function makeCtx(): RunContext {
     controller: { checkpoint: async () => {} } as never,
     dryRun: false,
     defaultTimeoutMs: 5000,
+    elementStack: [],
     emit: (e) => events.push({ ...e, ts: new Date().toISOString() }),
   };
 }
@@ -99,5 +100,33 @@ describe("integration: interpreter + playwright executor vs mock extranet", () =
     await expect(executor.click([{ kind: "css", css: "#does-not-exist" }, { kind: "text", text: "no such text" }], undefined, 1500)).rejects.toMatchObject({
       code: "E_LOCATOR_NOT_FOUND",
     });
+  });
+
+  it("forEach over room rows sets prices conditionally with within:item", { timeout: 90_000 }, async () => {
+    if (!browser) return;
+    const page = await browser.newPage();
+    const executor = createPlaywrightExecutor(page);
+    const ctx = makeCtx();
+    ctx.scope.values = { familyPrice: "199" };
+    const loopScenario = parseScenario({
+      id: "loop-prices",
+      name: "Set family price",
+      steps: [
+        { type: "navigate", url: `${BASE}/pricing.html` },
+        {
+          type: "forEach",
+          list: { locator: "[data-room-row]", itemAs: "room" },
+          do: [
+            { type: "fill", locator: ".price-input", within: "item", value: "{{values.familyPrice}}", when: "contains(room.text, 'Family Suite')" },
+          ],
+        },
+        { type: "click", locator: [{ kind: "role", role: "button", name: "Save prices" }] },
+        { type: "wait", selector: { kind: "testId", testId: "saved-toast" } },
+      ],
+    });
+    await new Interpreter(executor).runScenario(loopScenario, ctx);
+    expect(await page.locator("[data-room-id=r3] .price-input").inputValue()).toBe("199");
+    expect(await page.locator("[data-room-id=r1] .price-input").inputValue()).toBe("70"); // untouched
+    await page.close();
   });
 });

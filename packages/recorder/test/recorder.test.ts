@@ -43,6 +43,7 @@ function makeCtx(): RunContext {
     controller: { checkpoint: async () => {} } as never,
     dryRun: false,
     defaultTimeoutMs: 5000,
+    elementStack: [],
     emit: (e) => events.push({ ...e, ts: new Date().toISOString() }),
   };
 }

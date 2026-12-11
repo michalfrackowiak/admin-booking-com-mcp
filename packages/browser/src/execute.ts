@@ -1,10 +1,12 @@
 import type { Locator, Page } from "playwright-core";
 import { AppError } from "@abm/core";
-import { toCandidates, type StepExecutor } from "@abm/core";
+import { toCandidates, type StepExecutor, type LoopElement } from "@abm/core";
 import type { LocatorCandidate } from "@abm/core";
 
 export interface ResolvedLocator {
   locator: Locator;
+  /** The candidate's full locator (not reduced to .first()) — for list operations. */
+  base: Locator;
   candidate: LocatorCandidate;
 }
 
@@ -45,7 +47,7 @@ export async function resolveWithFallback(
     const locator = resolveCandidate(root, candidate);
     try {
       await locator.first().waitFor({ state: "attached", timeout: slice });
-      return { locator: locator.first(), candidate };
+      return { locator: locator.first(), base: locator, candidate };
     } catch {
       tried.push(describeCandidate(candidate));
     }
@@ -70,6 +72,14 @@ export function describeCandidate(candidate: LocatorCandidate): string {
   }
 }
 
+/** Loop element backed by a Playwright locator (one forEach iteration). */
+export class PlaywrightLoopElement implements LoopElement {
+  constructor(readonly pwLocator: Locator) {}
+  async text(): Promise<string> {
+    return (await this.pwLocator.textContent({ timeout: 2000 })) ?? "";
+  }
+}
+
 /** Build a StepExecutor around a Playwright page. */
 export function createPlaywrightExecutor(page: Page): StepExecutor {
   async function resolve(
@@ -77,7 +87,15 @@ export function createPlaywrightExecutor(page: Page): StepExecutor {
     within: Parameters<StepExecutor["click"]>[1],
     timeoutMs: number,
   ): Promise<ResolvedLocator> {
-    const root: Page | Locator = within ? (await resolveWithFallback(page, toCandidates(within), timeoutMs)).locator : page;
+    type Spec = Parameters<StepExecutor["click"]>[0];
+    let root: Page | Locator;
+    if (within === undefined) {
+      root = page;
+    } else if (within instanceof PlaywrightLoopElement) {
+      root = within.pwLocator;
+    } else {
+      root = (await resolveWithFallback(page, toCandidates(within as Spec), timeoutMs)).locator;
+    }
     return resolveWithFallback(root, toCandidates(locatorSpec), timeoutMs);
   }
 
@@ -151,9 +169,19 @@ export function createPlaywrightExecutor(page: Page): StepExecutor {
         throw new AppError("E_ASSERTION_FAILED", "URL assertion failed", { expected, actual: page.url() });
       }
     },
-    async text(locatorSpec, timeoutMs) {
-      const { locator } = await resolveWithFallback(page, toCandidates(locatorSpec), timeoutMs);
+    async text(locatorSpec, within, timeoutMs) {
+      const { locator } = await resolve(locatorSpec, within, timeoutMs);
       return locator.textContent({ timeout: timeoutMs }).then((t) => t ?? "");
+    },
+    async attr(locatorSpec, within, name, timeoutMs) {
+      const { locator } = await resolve(locatorSpec, within, timeoutMs);
+      if (name === "value") return locator.inputValue({ timeout: timeoutMs });
+      return locator.getAttribute(name, { timeout: timeoutMs });
+    },
+    async elements(locatorSpec, timeoutMs) {
+      const { base } = await resolveWithFallback(page, toCandidates(locatorSpec), timeoutMs);
+      const count = await base.count();
+      return Array.from({ length: count }, (_v, i) => new PlaywrightLoopElement(base.nth(i)));
     },
   };
 }

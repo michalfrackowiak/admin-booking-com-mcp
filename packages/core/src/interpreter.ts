@@ -1,8 +1,9 @@
 import { AppError, toAppError } from "./errors.js";
 import type { AnyStep, Locator } from "./scenario-schema.js";
 import { resolveValue, type Scope } from "./scope.js";
+import { evaluateCondition, evaluateExpression } from "./expressions.js";
 import type { RunController } from "./controller.js";
-import type { StepExecutor } from "./executor.js";
+import type { LoopElement, StepExecutor } from "./executor.js";
 
 export type RunEventLevel = "debug" | "info" | "warn" | "error";
 
@@ -11,7 +12,7 @@ export interface RunEvent {
   level: RunEventLevel;
   stepId?: string;
   stepType?: AnyStep["type"];
-  kind: "step_start" | "step_end" | "log" | "run_start" | "run_end";
+  kind: "step_start" | "step_end" | "log" | "run_start" | "run_end" | "confirm";
   status?: "ok" | "skipped" | "failed" | "dry";
   message: string;
   data?: Record<string, unknown>;
@@ -23,10 +24,19 @@ export interface RunContext {
   dryRun: boolean;
   defaultTimeoutMs: number;
   emit: (event: Omit<RunEvent, "ts">) => void;
+  /** Current forEach element stack; `within: "item"` uses the innermost. */
+  elementStack: LoopElement[];
+  /** Wired by the caller to support confirm steps (Phase 9 UI). */
+  onConfirm?: (message: string) => Promise<void>;
+  /** Wired by the caller to support callScenario (storage lookup). */
+  loadScenario?: (id: string) => Promise<{ steps: AnyStep[]; values: Record<string, unknown> } | null>;
 }
 
-/** Step types the linear (Phase 2) interpreter handles. */
-const LINEAR_TYPES = new Set([
+class BreakSignal {}
+class ContinueSignal {}
+
+/** Step types the interpreter handles (export/confirm mature in later phases). */
+const HANDLED_TYPES = new Set([
   "navigate",
   "click",
   "fill",
@@ -38,15 +48,21 @@ const LINEAR_TYPES = new Set([
   "setValue",
   "log",
   "group",
+  "if",
+  "forEach",
+  "callScenario",
+  "extract",
+  "break",
+  "continue",
 ]);
 
 /** Steps that mutate extranet state — skipped (reported) in dry-run mode. */
 const MUTATING_TYPES = new Set(["click", "fill", "select", "check", "press"]);
 
 /**
- * The scenario interpreter. Phase 2 implements the linear step set plus groups;
- * control flow (if/forEach/callScenario) and extract/export/confirm are added
- * in later phases and throw a clear error here.
+ * The scenario interpreter: linear steps, values/templating, conditionals
+ * (if/else, `when` guards) and loops (forEach over locators or value lists,
+ * break/continue, nested), plus scenario calls.
  */
 export class Interpreter {
   constructor(private readonly executor: StepExecutor) {}
@@ -57,6 +73,10 @@ export class Interpreter {
       await this.runSteps(scenario.steps, ctx);
       ctx.emit({ kind: "run_end", level: "info", status: "ok", message: "run finished" });
     } catch (e) {
+      if (e instanceof BreakSignal || e instanceof ContinueSignal) {
+        // stray break/continue outside any loop: treat as step error
+        throw new AppError("E_INTERNAL", "break/continue outside of a loop");
+      }
       const err = toAppError(e);
       ctx.emit({ kind: "run_end", level: "error", status: "failed", message: err.message, data: err.toJSON() });
       throw err;
@@ -70,7 +90,7 @@ export class Interpreter {
         ctx.emit({ kind: "step_end", level: "debug", stepId: step.id, stepType: step.type, status: "skipped", message: "step disabled" });
         continue;
       }
-      if (!LINEAR_TYPES.has(step.type)) {
+      if (!HANDLED_TYPES.has(step.type)) {
         throw new AppError("E_INTERNAL", `Step type "${step.type}" is not implemented yet (later roadmap phase)`, {
           stepId: step.id,
         });
@@ -81,6 +101,22 @@ export class Interpreter {
 
   private async runStep(step: AnyStep, ctx: RunContext): Promise<void> {
     const timeoutMs = step.timeoutMs ?? ctx.defaultTimeoutMs;
+
+    // `when` guard: skip silently when falsy
+    if (step.when) {
+      if (!evaluateCondition(step.when, ctx.scope)) {
+        ctx.emit({
+          kind: "step_end",
+          level: "debug",
+          stepId: step.id,
+          stepType: step.type,
+          status: "skipped",
+          message: `guard false: ${step.when}`,
+        });
+        return;
+      }
+    }
+
     ctx.emit({ kind: "step_start", level: "debug", stepId: step.id, stepType: step.type, message: step.label ?? step.type });
 
     if (ctx.dryRun && MUTATING_TYPES.has(step.type)) {
@@ -99,6 +135,7 @@ export class Interpreter {
       await this.execute(step, ctx, timeoutMs);
       ctx.emit({ kind: "step_end", level: "debug", stepId: step.id, stepType: step.type, status: "ok", message: "ok" });
     } catch (e) {
+      if (e instanceof BreakSignal || e instanceof ContinueSignal) throw e;
       const err = toAppError(e);
       const policy = step.onError;
       const level: RunEventLevel = policy === "continue" ? "warn" : "error";
@@ -124,13 +161,13 @@ export class Interpreter {
         await ex.navigate(resolveValue(step.url, scope), timeoutMs);
         return;
       case "click":
-        await ex.click(step.locator, step.within, timeoutMs);
+        await ex.click(step.locator, this.root(step.within, ctx), timeoutMs);
         return;
       case "fill":
-        await ex.fill(step.locator, step.within, resolveValue(step.value, scope), timeoutMs);
+        await ex.fill(step.locator, this.root(step.within, ctx), resolveValue(step.value, scope), timeoutMs);
         return;
       case "select":
-        await ex.select(step.locator, step.within, resolveValue(step.value, scope), timeoutMs);
+        await ex.select(step.locator, this.root(step.within, ctx), resolveValue(step.value, scope), timeoutMs);
         return;
       case "check":
         await ex.check(step.locator, step.checked, timeoutMs);
@@ -146,6 +183,9 @@ export class Interpreter {
       case "assert":
         await this.executeAssert(step, ctx, timeoutMs);
         return;
+      case "extract":
+        await this.executeExtract(step, ctx, timeoutMs);
+        return;
       case "setValue": {
         scope.vars[step.name] = resolveValue(step.value, scope);
         return;
@@ -156,9 +196,125 @@ export class Interpreter {
       case "group":
         await this.runSteps(step.steps as AnyStep[], ctx);
         return;
+      case "if":
+        if (evaluateCondition(step.cond, scope)) {
+          await this.runSteps(step.then as AnyStep[], ctx);
+        } else if (step.else) {
+          await this.runSteps(step.else as AnyStep[], ctx);
+        }
+        return;
+      case "forEach":
+        await this.runForEach(step, ctx, timeoutMs);
+        return;
+      case "callScenario":
+        await this.runCallScenario(step, ctx, timeoutMs);
+        return;
+      case "break":
+        throw new BreakSignal();
+      case "continue":
+        throw new ContinueSignal();
       default:
         throw new AppError("E_INTERNAL", `Unhandled step type ${(step as AnyStep).type}`);
     }
+  }
+
+  /** Resolve the `within` root: the sentinel "item" is the innermost loop element. */
+  private root(within: Locator | LoopElement | undefined, ctx: RunContext): Locator | LoopElement | undefined {
+    if (within === "item") {
+      const el = ctx.elementStack[ctx.elementStack.length - 1];
+      if (!el) throw new AppError("E_INTERNAL", 'within: "item" used outside a forEach loop');
+      return el;
+    }
+    return within;
+  }
+
+  private async runForEach(step: Extract<AnyStep, { type: "forEach" }>, ctx: RunContext, timeoutMs: number): Promise<void> {
+    const { locator, valueRef, itemAs } = step.list;
+    const max = step.maxIterations ?? Number.POSITIVE_INFINITY;
+
+    if (locator) {
+      const elements = await this.executor.elements(locator, timeoutMs);
+      const n = Math.min(elements.length, max);
+      for (let i = 0; i < n; i++) {
+        await ctx.controller.checkpoint();
+        const text = await elements[i]!.text();
+        try {
+          ctx.scope.loopVars.push({ [itemAs]: { index: i, text }, index: i });
+          ctx.elementStack.push(elements[i]!);
+          await this.runSteps(step.do as AnyStep[], ctx);
+        } catch (e) {
+          if (e instanceof BreakSignal) break;
+          if (e instanceof ContinueSignal) continue;
+          throw e;
+        } finally {
+          ctx.elementStack.pop();
+          ctx.scope.loopVars.pop();
+        }
+      }
+      return;
+    }
+
+    if (valueRef) {
+      const list = this.valueList(valueRef, ctx);
+      const n = Math.min(list.length, max);
+      for (let i = 0; i < n; i++) {
+        await ctx.controller.checkpoint();
+        try {
+          ctx.scope.loopVars.push({ [itemAs]: list[i], index: i });
+          await this.runSteps(step.do as AnyStep[], ctx);
+        } catch (e) {
+          if (e instanceof BreakSignal) break;
+          if (e instanceof ContinueSignal) continue;
+          throw e;
+        } finally {
+          ctx.scope.loopVars.pop();
+        }
+      }
+      return;
+    }
+
+    throw new AppError("E_SCHEMA_VALIDATION", "forEach needs list.locator or list.valueRef");
+  }
+
+  private valueList(valueRef: string, ctx: RunContext): unknown[] {
+    const value = evaluateExpression(valueRef, ctx.scope);
+    if (!Array.isArray(value)) {
+      throw new AppError("E_EXPRESSION", `forEach valueRef "${valueRef}" is not a list`, { valueRef });
+    }
+    return value;
+  }
+
+  private async runCallScenario(step: Extract<AnyStep, { type: "callScenario" }>, ctx: RunContext, timeoutMs: number): Promise<void> {
+    if (!ctx.loadScenario) {
+      throw new AppError("E_INTERNAL", "callScenario is not available (no scenario loader wired)");
+    }
+    const sub = await ctx.loadScenario(step.scenarioId);
+    if (!sub) throw new AppError("E_STORAGE", `Scenario not found: ${step.scenarioId}`);
+    const params = (step.params ? resolveValue(step.params, ctx.scope) : {}) as Record<string, unknown>;
+    // sub-run: params override, vars and loop vars start fresh, values inherited
+    const subCtx: RunContext = {
+      ...ctx,
+      scope: { values: ctx.scope.values, params, vars: {}, loopVars: [] },
+      elementStack: [],
+    };
+    await this.runSteps(sub.steps, subCtx);
+  }
+
+  private async executeExtract(
+    step: Extract<AnyStep, { type: "extract" }>,
+    ctx: RunContext,
+    timeoutMs: number,
+  ): Promise<void> {
+    if (!step.locator) throw new AppError("E_SCHEMA_VALIDATION", "extract needs a locator");
+    const root = this.root(step.within, ctx);
+    const attrName = step.attr ?? "text";
+    let value: string | null;
+    if (attrName === "text") {
+      value = await this.executor.text(step.locator, root, timeoutMs);
+    } else {
+      value = await this.executor.attr(step.locator, root, attrName, timeoutMs);
+    }
+    ctx.scope.vars[step.into] = value;
   }
 
   private async executeAssert(

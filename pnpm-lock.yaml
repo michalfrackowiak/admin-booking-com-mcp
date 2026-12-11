@@ -26,6 +26,9 @@ importers:
       '@abm/core':
         specifier: workspace:*
         version: link:../core
+      '@abm/exporters':
+        specifier: workspace:*
+        version: link:../exporters
       '@abm/mcp-server':
         specifier: workspace:*
         version: link:../mcp-server

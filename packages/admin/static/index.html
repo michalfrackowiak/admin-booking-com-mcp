@@ -118,8 +118,21 @@ async function refreshDatasets() {
   const ul = $("datasetList"); ul.innerHTML = "";
   for (const d of datasets.slice(0, 8)) {
     const li = document.createElement("li");
-    li.style.cssText = "cursor:pointer;padding:.3rem 0;font-size:.85rem";
-    li.textContent = `${d.name} — ${d.count} records (${new Date(d.createdAt).toLocaleTimeString()})`;
+    li.style.cssText = "cursor:pointer;padding:.3rem 0;font-size:.85rem;display:flex;justify-content:space-between;gap:.5rem;align-items:center";
+    const label = document.createElement("span");
+    label.textContent = `${d.name} — ${d.count} records (${new Date(d.createdAt).toLocaleTimeString()})`;
+    const btn = document.createElement("button");
+    btn.className = "ghost"; btn.textContent = "XLSX"; btn.style.padding = ".2rem .5rem";
+    btn.onclick = async (ev) => {
+      ev.stopPropagation();
+      btn.disabled = true;
+      try {
+        const res = await api(`/api/datasets/${encodeURIComponent(d.name)}/export?format=xlsx`);
+        label.textContent = `${d.name} → ${res.exported}`;
+      } catch (e) { label.textContent = `${d.name} (export failed: ${e.message})`; }
+      btn.disabled = false;
+    };
+    li.appendChild(label); li.appendChild(btn);
     li.onclick = async () => {
       const ds = await api("/api/datasets?name=" + encodeURIComponent(d.name));
       $("dataset").querySelector("pre").textContent = JSON.stringify(ds.records, null, 2);
@@ -154,10 +167,9 @@ function pollRun() {
 }
 
 $("loginBtn").onclick = async () => {
-  await api("/api/record/stop").catch(() => {});
-  const { provider } = await fetch("/api/session").then((r) => r.json());
-  // opening the extranet is done through the record-start page; reuse a simple navigation
-  alert("Use Record to open Chrome and log in. Log in with 2FA in the opened window.");
+  try {
+    await api("/api/login", { method: "POST" });
+  } catch (e) { alert("Could not open the extranet: " + e.message); }
 };
 
 $("recordBtn").onclick = async () => {

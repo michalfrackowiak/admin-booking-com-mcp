@@ -97,7 +97,7 @@ export function createApi(deps: AdminDeps): (req: IncomingMessage, res: ServerRe
         return json(200, { ok: true });
       }
 
-      // ---- recording ----
+      // ---- recording / session ----
       if (parts[1] === "record") {
         if (method === "POST" && parts[2] === "start") {
           const page = await provider.getPage();
@@ -113,15 +113,33 @@ export function createApi(deps: AdminDeps): (req: IncomingMessage, res: ServerRe
           return json(200, { steps });
         }
       }
+      if (parts[1] === "login" && method === "POST") {
+        const page = await provider.getPage();
+        await page.goto(deps.config.extranetBaseUrl, { waitUntil: "domcontentloaded", timeout: 45_000 });
+        return json(200, {
+          opened: deps.config.extranetBaseUrl,
+          instruction: "Log in manually in the Chrome window (2FA included). Session state refreshes in the header.",
+        });
+      }
 
       // ---- datasets ----
-      if (parts[1] === "datasets" && method === "GET") {
+      if (parts[1] === "datasets" && method === "GET" && !parts[2]) {
         const name = url.searchParams.get("name") ?? undefined;
         if (name) {
           const ds = deps.repos.datasets.latest(name);
           return ds ? json(200, { name, createdAt: ds.createdAt, records: ds.records }) : json(404, { code: "E_STORAGE", message: `No dataset ${name}` });
         }
         return json(200, { datasets: deps.repos.datasets.list() });
+      }
+      if (parts[1] === "datasets" && parts[2] && parts[3] === "export" && method === "GET") {
+        const ds = deps.repos.datasets.latest(parts[2]);
+        if (!ds) return json(404, { code: "E_STORAGE", message: `No dataset ${parts[2]}` });
+        const format = (url.searchParams.get("format") ?? "xlsx") as "json" | "csv" | "xlsx";
+        const { exportRecords } = await import("@abm/exporters");
+        const { exportFileName } = await import("@abm/mcp-server");
+        const path = await exportRecords(ds.records, format, join(deps.config.exportDir, exportFileName(parts[2], format)));
+        deps.repos.datasets.append(parts[2], ds.records, ds.runId);
+        return json(200, { exported: path, format, records: ds.records.length });
       }
 
       // ---- session status ----

@@ -5,7 +5,8 @@
   "schemaVersion": 1,
   "values": {
     "extranetBase": "https://admin.booking.com",
-    "exportName": "reservations"
+    "exportName": "reservations",
+    "pages": [1, 2, 3, 4, 5]
   },
   "tags": ["reference", "reservations", "export"],
   "steps": [
@@ -29,20 +30,26 @@
       "list": { "valueRef": "vars.properties", "itemAs": "property" },
       "do": [
         {
-          "type": "navigate",
-          "url": "{{values.extranetBase}}/fissions/reservations?propertyId={{property.propertyId}}"
-        },
-        {
-          "type": "extractTable",
-          "locator": "[data-reservation-row]",
-          "into": "reservations",
-          "dedupeKey": "confirmation",
-          "fields": [
-            { "name": "confirmation", "locator": [{ "kind": "css", "css": ".confirmation" }], "type": "string" },
-            { "name": "guest", "locator": [{ "kind": "css", "css": ".guest-name" }], "type": "string" },
-            { "name": "status", "locator": [{ "kind": "css", "css": ".status" }], "type": "string" },
-            { "name": "total", "locator": [{ "kind": "css", "css": ".total" }], "type": "money" },
-            { "name": "propertyId", "valueRef": "property.propertyId", "type": "string" }
+          "type": "forEach",
+          "list": { "valueRef": "values.pages", "itemAs": "page" },
+          "do": [
+            {
+              "type": "navigate",
+              "url": "{{values.extranetBase}}/fissions/reservations?propertyId={{property.propertyId}}&page={{page}}"
+            },
+            {
+              "type": "extractTable",
+              "locator": "[data-reservation-row]",
+              "into": "reservations",
+              "dedupeKey": "confirmation",
+              "fields": [
+                { "name": "confirmation", "locator": [{ "kind": "css", "css": ".confirmation" }], "type": "string" },
+                { "name": "guest", "locator": [{ "kind": "css", "css": ".guest-name" }], "type": "string" },
+                { "name": "status", "locator": [{ "kind": "css", "css": ".status" }], "type": "string" },
+                { "name": "total", "locator": [{ "kind": "css", "css": ".total" }], "type": "money" },
+                { "name": "propertyId", "valueRef": "property.propertyId", "type": "string" }
+              ]
+            }
           ]
         }
       ]

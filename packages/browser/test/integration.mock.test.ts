@@ -100,7 +100,7 @@ describe("integration: interpreter + playwright executor vs mock extranet", () =
     const page = await browser.newPage();
     const executor = createPlaywrightExecutor(page);
     const ctx = makeCtx();
-    ctx.scope.values = { extranetBase: BASE, exportName: "reservations" };
+    ctx.scope.values = { extranetBase: BASE, exportName: "reservations", pages: [1, 2, 3, 4, 5] };
     const exported: Array<{ format: string; path: string }> = [];
     const outDir = mkdtempSync(join(tmpdir(), "abm-ref-export-"));
     ctx.exportDataset = async (name, format, records) => {
@@ -112,7 +112,8 @@ describe("integration: interpreter + playwright executor vs mock extranet", () =
     // reference scenario, pointed at the mock extranet
     const raw = JSON.parse(readFileSync(fileURLToPath(new URL("../../../scenarios/reference-reservations-export.json", import.meta.url)), "utf8"));
     raw.steps[0].url = `${BASE}/index.html`; // dashboard = property list
-    raw.steps[3].do[0].url = `${BASE}/reservations.html?prop={{property.propertyId}}`;
+    // page loop navigate step: steps[3] = property loop -> do[0] = page loop -> do[0] = navigate
+    raw.steps[3].do[0].do[0].url = `${BASE}/reservations.html?prop={{property.propertyId}}&page={{page}}`;
     const scenario = parseScenario(raw);
 
     await new Interpreter(executor).runScenario(scenario, ctx);

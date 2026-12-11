@@ -103,6 +103,22 @@ const stepUnionSchema = z.discriminatedUnion("type", [
     attr: z.enum(["text", "value", "href"]).default("text"),
     into: z.string(),
   }),
+  z.object({
+    ...stepBase,
+    type: z.literal("extractTable"),
+    locator: locatorSchema,
+    fields: z.array(
+      z.object({
+        name: z.string(),
+        locator: locatorSchema.optional(), // relative to the row; default: whole row text
+        valueRef: z.string().optional(), // or a scope reference (e.g. vars.propertyId)
+        attr: z.enum(["text", "value", "href"]).default("text"),
+        type: z.enum(["string", "number", "money", "date"]).default("string"),
+      }),
+    ),
+    into: z.string(),
+    dedupeKey: z.string().optional(), // record field name to deduplicate on
+  }),
   z.object({ ...stepBase, type: z.literal("setValue"), name: z.string(), value: z.unknown() }),
   z.object({ ...stepBase, type: z.literal("export"), name: z.string(), format: z.enum(["json", "csv", "xlsx"]).default("json") }),
   z.object({ ...stepBase, type: z.literal("confirm"), message: z.string() }),

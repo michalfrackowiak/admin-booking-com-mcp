@@ -1,0 +1,53 @@
+{
+  "id": "reference-reservations-export",
+  "name": "Collect all reservations from all properties",
+  "description": "Reference scenario (roadmap section 4): extracts all properties from the extranet dashboard, then for each property opens the reservation list, extracts all reservations into the 'reservations' dataset (deduplicated by confirmation number) and exports it as XLSX and JSON. Update the locators from a recorded session on the live extranet if they drift.",
+  "schemaVersion": 1,
+  "values": {
+    "extranetBase": "https://admin.booking.com",
+    "exportName": "reservations"
+  },
+  "tags": ["reference", "reservations", "export"],
+  "steps": [
+    { "type": "navigate", "url": "{{values.extranetBase}}/hota/hotel/properties" },
+    {
+      "type": "assert",
+      "kind": "visible",
+      "locator": [{ "kind": "css", "css": "[data-property-row]" }]
+    },
+    {
+      "type": "extractTable",
+      "locator": "[data-property-row]",
+      "into": "properties",
+      "fields": [
+        { "name": "propertyId", "locator": [{ "kind": "css", "css": ".property-id" }], "type": "string" },
+        { "name": "name", "locator": [{ "kind": "css", "css": ".property-name" }], "type": "string" }
+      ]
+    },
+    {
+      "type": "forEach",
+      "list": { "valueRef": "vars.properties", "itemAs": "property" },
+      "do": [
+        {
+          "type": "navigate",
+          "url": "{{values.extranetBase}}/fissions/reservations?propertyId={{property.propertyId}}"
+        },
+        {
+          "type": "extractTable",
+          "locator": "[data-reservation-row]",
+          "into": "reservations",
+          "dedupeKey": "confirmation",
+          "fields": [
+            { "name": "confirmation", "locator": [{ "kind": "css", "css": ".confirmation" }], "type": "string" },
+            { "name": "guest", "locator": [{ "kind": "css", "css": ".guest-name" }], "type": "string" },
+            { "name": "status", "locator": [{ "kind": "css", "css": ".status" }], "type": "string" },
+            { "name": "total", "locator": [{ "kind": "css", "css": ".total" }], "type": "money" },
+            { "name": "propertyId", "valueRef": "property.propertyId", "type": "string" }
+          ]
+        }
+      ]
+    },
+    { "type": "export", "name": "{{values.exportName}}", "format": "xlsx" },
+    { "type": "export", "name": "{{values.exportName}}", "format": "json" }
+  ]
+}

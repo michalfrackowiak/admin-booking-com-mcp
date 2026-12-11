@@ -39,6 +39,7 @@ function makeCtx(overrides: Partial<RunContext> = {}): { ctx: RunContext; events
     dryRun: false,
     defaultTimeoutMs: 5000,
     elementStack: [],
+    datasets: new Map(),
     emit: (e) => events.push({ ...e, ts: new Date().toISOString() }),
     ...overrides,
   };
@@ -57,6 +58,58 @@ describe("Interpreter — linear steps", () => {
     await new Interpreter(ex).runScenario({ steps, values: {} }, ctx);
     expect(ex.calls).toEqual(["navigate", "fill", "assertUrl"]);
     expect(ex.navigate).toHaveBeenCalledWith("hello/start", 5000);
+  });
+
+  it("extractTable pulls typed records with dedupe and stores them in scope", async () => {
+    const ex = fakeExecutor();
+    ex.elements = vi.fn(async () => [
+      { text: async () => "ABC123 | Jane Doe | 180.00 EUR" },
+      { text: async () => "DEF456 | Max | 95.50 EUR" },
+      { text: async () => "ABC123 | Jane Doe | 180.00 EUR" }, // duplicate
+    ] as never);
+    const { ctx, events } = makeCtx();
+    await new Interpreter(ex).runScenario(
+      {
+        steps: [
+          {
+            type: "extractTable",
+            locator: "[data-reservation-row]",
+            into: "reservations",
+            dedupeKey: "row",
+            fields: [{ name: "row", type: "string" }],
+          },
+        ],
+        values: {},
+      },
+      ctx,
+    );
+    const data = ctx.datasets.get("reservations")!;
+    expect(data).toHaveLength(2); // duplicate dropped
+    expect(data[0]).toEqual({ row: "ABC123 | Jane Doe | 180.00 EUR" });
+    expect(ctx.scope.vars["reservations"]).toHaveLength(2);
+    expect(events.some((e) => e.message.includes("extracted 2 records"))).toBe(true);
+  });
+
+  it("export writes the dataset via the wired exporter", async () => {
+    const ex = fakeExecutor();
+    const { ctx } = makeCtx();
+    const exported: Array<[string, string, unknown[]]> = [];
+    ctx.datasets.set("d", [{ a: 1 }]);
+    ctx.exportDataset = async (name, format, records) => {
+      exported.push([name, format, records]);
+      return "/tmp/out.json";
+    };
+    await new Interpreter(ex).runScenario({ steps: [{ type: "export", name: "d", format: "json" }], values: {} }, ctx);
+    expect(exported).toEqual([["d", "json", [{ a: 1 }]]]);
+  });
+
+  it("export fails clearly when the dataset is empty", async () => {
+    const ex = fakeExecutor();
+    const { ctx } = makeCtx();
+    ctx.exportDataset = async (name, format, records) => "/tmp/unused.json";
+    await expect(
+      new Interpreter(ex).runScenario({ steps: [{ type: "export", name: "missing" }], values: {} }, ctx),
+    ).rejects.toMatchObject({ code: "E_EXPORT_FAILED" });
   });
 
   it("emits step_start/step_end events", async () => {
@@ -249,7 +302,7 @@ describe("Interpreter — loops", () => {
       },
       ctx,
     );
-    expect(ex.elements).toHaveBeenCalledTimes(1);
+    expect(ex.elements).toHaveBeenCalledTimes(3); // re-query per iteration + end check
     expect(ex.fill).toHaveBeenCalledTimes(2);
     // within was the loop element (not a locator spec)
     const withinArg = (ex.fill as ReturnType<typeof vi.fn>).mock.calls[0]![1];

@@ -41,7 +41,7 @@ const MIGRATIONS: string[] = [
   CREATE INDEX IF NOT EXISTS idx_run_events_run ON run_events(run_id);
   CREATE TABLE IF NOT EXISTS datasets (
     id TEXT PRIMARY KEY,
-    run_id TEXT REFERENCES runs(id),
+    run_id TEXT,
     name TEXT NOT NULL,
     records_json TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL

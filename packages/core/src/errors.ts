@@ -3,6 +3,8 @@
  * so MCP tools and the admin panel can branch on it without parsing messages.
  */
 
+import { ZodError } from "zod";
+
 export type ErrorCode =
   | "E_BROWSER_NOT_ATTACHED"
   | "E_BROWSER_LAUNCH_FAILED"
@@ -57,6 +59,11 @@ export function isAppError(e: unknown): e is AppError {
 /** Normalize an unknown thrown value into an AppError. */
 export function toAppError(e: unknown): AppError {
   if (isAppError(e)) return e;
+  if (e instanceof ZodError) {
+    return new AppError("E_SCHEMA_VALIDATION", "Schema validation failed", {
+      issues: e.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
+    });
+  }
   const message = e instanceof Error ? e.message : String(e);
   return new AppError("E_INTERNAL", message);
 }

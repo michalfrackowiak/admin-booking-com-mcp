@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Booking Extranet Automation — Admin</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: system-ui, sans-serif; margin: 0; background: #14171c; color: #dde3ea; }
+  header { padding: 1rem 1.5rem; background: #1c2129; display: flex; gap: 1rem; align-items: center; }
+  header h1 { font-size: 1.05rem; margin: 0; font-weight: 600; }
+  .badge { font-size: .8rem; padding: .2rem .6rem; border-radius: 99px; background: #2a3140; }
+  .badge.ok { background: #1e4d2b; } .badge.bad { background: #5d2a2a; }
+  main { display: grid; grid-template-columns: 340px 1fr; gap: 1rem; padding: 1rem 1.5rem; }
+  section { background: #1c2129; border-radius: 10px; padding: 1rem; min-width: 0; }
+  h2 { font-size: .9rem; margin: 0 0 .7rem; color: #9fb0c3; text-transform: uppercase; letter-spacing: .05em; }
+  ul#scenarioList { list-style: none; padding: 0; margin: 0; }
+  ul#scenarioList li { padding: .5rem; border-radius: 6px; cursor: pointer; display: flex; justify-content: space-between; gap: .5rem; }
+  ul#scenarioList li:hover, ul#scenarioList li.sel { background: #262d3a; }
+  button { background: #2f6df6; border: 0; color: white; padding: .45rem .9rem; border-radius: 7px; cursor: pointer; font-size: .85rem; }
+  button:hover { filter: brightness(1.1); }
+  button.danger { background: #a83232; } button.ghost { background: #2a3140; }
+  button:disabled { opacity: .5; cursor: default; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 340px; background: #10131a; color: #cfe3ff;
+             border: 1px solid #2a3140; border-radius: 8px; font-family: ui-monospace, monospace; font-size: .8rem; padding: .6rem; }
+  .row { display: flex; gap: .5rem; margin-top: .6rem; flex-wrap: wrap; align-items: center; }
+  #events { font-family: ui-monospace, monospace; font-size: .75rem; max-height: 300px; overflow: auto; background: #10131a; border-radius: 8px; padding: .6rem; }
+  #events .err { color: #ff9c9c; } #events .dry { color: #ffd479; } #events .info { color: #9fe3a1; }
+  label.check { font-size: .85rem; display: flex; gap: .4rem; align-items: center; }
+  input[type=text] { background: #10131a; color: #dde3ea; border: 1px solid #2a3140; border-radius: 7px; padding: .4rem; width: 120px; }
+  #dataset pre { font-size: .75rem; overflow: auto; max-height: 260px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Booking Extranet Automation</h1>
+  <span id="sessionBadge" class="badge">…</span>
+  <span id="runBadge" class="badge" style="display:none"></span>
+  <button id="loginBtn" class="ghost">Open login</button>
+  <button id="recordBtn" class="ghost">Record</button>
+</header>
+<main>
+  <section>
+    <h2>Scenarios</h2>
+    <ul id="scenarioList"></ul>
+    <div class="row">
+      <button id="newBtn" class="ghost">New</button>
+      <button id="dupBtn" class="ghost" disabled>Duplicate</button>
+      <button id="delBtn" class="danger" disabled>Delete</button>
+    </div>
+    <h2 style="margin-top:1rem">Datasets</h2>
+    <ul id="datasetList" class="plain"></ul>
+    <div id="dataset" class="plain"><pre></pre></div>
+  </section>
+  <section>
+    <h2>Editor <span id="editName" style="color:#dde3ea"></span></h2>
+    <textarea id="editor" spellcheck="false" placeholder="Select or create a scenario…"></textarea>
+    <div class="row">
+      <label class="check"><input type="checkbox" id="dryRun" checked> dry-run</label>
+      <input type="text" id="paramName" placeholder="param name">
+      <input type="text" id="paramValue" placeholder="param value">
+      <button id="saveBtn">Save</button>
+      <button id="runBtn" disabled>Run</button>
+      <button id="pauseBtn" class="ghost" disabled>Pause</button>
+      <button id="resumeBtn" class="ghost" disabled>Resume</button>
+      <button id="cancelBtn" class="danger" disabled>Cancel</button>
+    </div>
+    <h2 style="margin-top:1rem">Run log</h2>
+    <div id="events"></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let selected = null, currentRun = null, recording = false, pollTimer = null;
+
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  const body = await res.json();
+  if (!res.ok) throw Object.assign(new Error(body.message || res.status), { code: body.code });
+  return body;
+}
+
+function badge(el, text, ok) { el.textContent = text; el.className = "badge " + (ok ? "ok" : "bad"); el.style.display = "inline-block"; }
+
+async function refreshSession() {
+  try {
+    const s = await api("/api/session");
+    badge($("sessionBadge"), s.attached ? "session: " + s.session : "browser: not attached", s.session === "authenticated");
+  } catch { badge($("sessionBadge"), "session: ?", false); }
+}
+
+async function refreshScenarios(selectId) {
+  const { scenarios } = await api("/api/scenarios");
+  const ul = $("scenarioList"); ul.innerHTML = "";
+  for (const s of scenarios) {
+    const li = document.createElement("li");
+    li.textContent = s.name;
+    li.title = s.id;
+    if (s.id === selectId || s.id === selected) { li.classList.add("sel"); selected = s.id; }
+    li.onclick = () => openScenario(s.id);
+    ul.appendChild(li);
+  }
+  $("dupBtn").disabled = $("delBtn").disabled = $("runBtn").disabled = !selected;
+}
+
+async function openScenario(id) {
+  selected = id;
+  const s = await api("/api/scenarios/" + encodeURIComponent(id));
+  $("editor").value = JSON.stringify(s, null, 2);
+  $("editName").textContent = "— " + s.name;
+  await refreshScenarios(id);
+}
+
+function selectedId() { return selected; }
+
+async function refreshDatasets() {
+  const { datasets } = await api("/api/datasets");
+  const ul = $("datasetList"); ul.innerHTML = "";
+  for (const d of datasets.slice(0, 8)) {
+    const li = document.createElement("li");
+    li.style.cssText = "cursor:pointer;padding:.3rem 0;font-size:.85rem";
+    li.textContent = `${d.name} — ${d.count} records (${new Date(d.createdAt).toLocaleTimeString()})`;
+    li.onclick = async () => {
+      const ds = await api("/api/datasets?name=" + encodeURIComponent(d.name));
+      $("dataset").querySelector("pre").textContent = JSON.stringify(ds.records, null, 2);
+    };
+    ul.appendChild(li);
+  }
+}
+
+function renderEvents(events) {
+  $("events").innerHTML = events.map((e) => {
+    const cls = e.level === "error" ? "err" : e.status === "dry" ? "dry" : e.kind === "log" ? "info" : "";
+    const step = e.stepType ? `[${e.stepType}] ` : "";
+    return `<div class="${cls}">${new Date(e.ts).toLocaleTimeString()} ${step}${e.message ?? ""}</div>`;
+  }).join("");
+}
+
+function pollRun() {
+  if (!currentRun) return;
+  fetch("/api/runs/" + currentRun).then((r) => r.json()).then((s) => {
+    renderEvents(s.events || []);
+    if (s.status === "running" || s.status === "paused") {
+      badge($("runBadge"), "run: " + s.status, s.status === "running");
+      $("pauseBtn").disabled = $("cancelBtn").disabled = s.status !== "running";
+      $("resumeBtn").disabled = s.status !== "paused";
+    } else {
+      badge($("runBadge"), "run: " + s.status + (s.error ? " — " + s.error : ""), s.status === "ok");
+      $("pauseBtn").disabled = $("resumeBtn").disabled = $("cancelBtn").disabled = true;
+      clearInterval(pollTimer); pollTimer = null; currentRun = null;
+      refreshDatasets();
+    }
+  }).catch(() => {});
+}
+
+$("loginBtn").onclick = async () => {
+  await api("/api/record/stop").catch(() => {});
+  const { provider } = await fetch("/api/session").then((r) => r.json());
+  // opening the extranet is done through the record-start page; reuse a simple navigation
+  alert("Use Record to open Chrome and log in. Log in with 2FA in the opened window.");
+};
+
+$("recordBtn").onclick = async () => {
+  if (!recording) {
+    await api("/api/record/start", { method: "POST" });
+    recording = true; $("recordBtn").textContent = "Stop recording";
+  } else {
+    const { steps } = await api("/api/record/stop", { method: "POST" });
+    recording = false; $("recordBtn").textContent = "Record";
+    selected = "draft-" + Date.now();
+    $("editName").textContent = "— new recording";
+    $("editor").value = JSON.stringify({ id: selected.replace("draft-", "recording-"), name: "New recording " + new Date().toLocaleTimeString(), steps }, null, 2);
+  }
+};
+
+$("newBtn").onclick = () => {
+  selected = null;
+  $("editName").textContent = "— new scenario";
+  $("editor").value = JSON.stringify({ id: "scenario-" + Date.now(), name: "New scenario", values: {}, steps: [{ type: "navigate", url: "https://admin.booking.com" }] }, null, 2);
+};
+
+$("saveBtn").onclick = async () => {
+  try {
+    const scenario = JSON.parse($("editor").value);
+    const id = selected || scenario.id;
+    const { saved } = await api("/api/scenarios/" + encodeURIComponent(id), { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ scenario }) });
+    selected = saved;
+    await refreshScenarios(saved);
+  } catch (e) { alert("Save failed: " + e.message); }
+};
+
+$("dupBtn").onclick = async () => {
+  const { duplicatedTo } = await api("/api/scenarios/" + encodeURIComponent(selectedId()) + "/duplicate", { method: "POST" });
+  await refreshScenarios(duplicatedTo); openScenario(duplicatedTo);
+};
+
+$("delBtn").onclick = async () => {
+  if (!confirm("Delete scenario?")) return;
+  await api("/api/scenarios/" + encodeURIComponent(selectedId()), { method: "DELETE" });
+  selected = null; $("editor").value = ""; $("editName").textContent = "";
+  await refreshScenarios();
+};
+
+$("runBtn").onclick = async () => {
+  let params;
+  const pn = $("paramName").value.trim();
+  if (pn) params = { [pn]: $("paramValue").value };
+  const { runId } = await api("/api/run", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ scenarioId: selectedId(), dryRun: $("dryRun").checked, params }) });
+  currentRun = runId;
+  $("events").innerHTML = "";
+  pollTimer = setInterval(pollRun, 800);
+};
+
+$("pauseBtn").onclick = () => api("/api/run/control", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "pause" }) });
+$("resumeBtn").onclick = () => api("/api/run/control", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "resume" }) });
+$("cancelBtn").onclick = () => api("/api/run/control", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "cancel" }) });
+
+refreshSession(); refreshScenarios(); refreshDatasets();
+setInterval(refreshSession, 5000);
+</script>
+</body>
+</html>

@@ -18,6 +18,31 @@ importers:
         specifier: ^3.0.0
         version: 3.2.7(@types/node@22.20.8)
 
+  packages/admin:
+    dependencies:
+      '@abm/browser':
+        specifier: workspace:*
+        version: link:../browser
+      '@abm/core':
+        specifier: workspace:*
+        version: link:../core
+      '@abm/mcp-server':
+        specifier: workspace:*
+        version: link:../mcp-server
+      '@abm/recorder':
+        specifier: workspace:*
+        version: link:../recorder
+      '@abm/storage':
+        specifier: workspace:*
+        version: link:../storage
+      playwright-core:
+        specifier: 1.49.1
+        version: 1.49.1
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.8
+
   packages/browser:
     dependencies:
       '@abm/core':

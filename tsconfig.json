@@ -1,10 +1,23 @@
 {
   "files": [],
   "references": [
-    { "path": "packages/core" },
-    { "path": "packages/browser" },
-    { "path": "packages/recorder" },
-    { "path": "packages/exporters" },
-    { "path": "packages/mcp-server" }
+    {
+      "path": "packages/core"
+    },
+    {
+      "path": "packages/browser"
+    },
+    {
+      "path": "packages/recorder"
+    },
+    {
+      "path": "packages/exporters"
+    },
+    {
+      "path": "packages/mcp-server"
+    },
+    {
+      "path": "packages/admin"
+    }
   ]
 }

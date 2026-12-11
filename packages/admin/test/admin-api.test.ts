@@ -1,0 +1,159 @@
+import { describe, expect, it, beforeEach, afterEach } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { AddressInfo } from "node:net";
+import { createAdminServer } from "../src/api.js";
+import type { CdpBrowserProvider } from "@abm/browser";
+import { AppError, type Config, type Logger, type StepExecutor } from "@abm/core";
+import { Database, DatasetRepo, RunRepo, ScenarioRepo } from "@abm/storage";
+import { RunManager } from "@abm/mcp-server";
+
+let dir: string;
+let server: ReturnType<typeof createAdminServer>;
+let baseUrl: string;
+let db: Database;
+let repos: { scenarios: ScenarioRepo; runs: RunRepo; datasets: DatasetRepo };
+let fakeExecutorCalls: string[];
+
+const fakeLogger = { child: () => fakeLogger, info: () => {}, error: (o: unknown, m?: string) => console.error("[log]", m, JSON.stringify(o)), warn: (o: unknown, m?: string) => console.error("[warn]", m, JSON.stringify(o)), debug: () => {} } as unknown as Logger;
+
+function fakeExecutor(): StepExecutor {
+  fakeExecutorCalls = [];
+  return {
+    navigate: async (url) => void fakeExecutorCalls.push(`navigate:${url}`),
+    click: async () => void fakeExecutorCalls.push("click"),
+    fill: async () => void fakeExecutorCalls.push("fill"),
+    select: async () => undefined,
+    check: async () => undefined,
+    press: async () => undefined,
+    wait: async () => undefined,
+    assertVisible: async () => undefined,
+    assertHidden: async () => undefined,
+    assertText: async () => undefined,
+    assertUrl: async () => undefined,
+    text: async () => "",
+    attr: async () => "",
+    elements: async () => [],
+  };
+}
+
+// Recorder.stop() presses a key on the page; Recorder is otherwise page-free for draft building.
+// For the API test we record via the real Recorder class against a stub page object.
+class StubPage {
+  frames() {
+    return [];
+  }
+  on() {}
+  context() {
+    return {} as never;
+  }
+  keyboard = { press: async () => {} };
+}
+
+beforeEach(async () => {
+  dir = mkdtempSync(join(tmpdir(), "abm-admin-"));
+  db = new Database(join(dir, "test.db"));
+  repos = { scenarios: new ScenarioRepo(db), runs: new RunRepo(db), datasets: new DatasetRepo(db) };
+  const config = {
+    stepTimeoutMs: 5000,
+    stepDelayMs: 0,
+    exportDir: join(dir, "exports"),
+    extranetBaseUrl: "https://admin.booking.com",
+  } as unknown as Config;
+  const provider = {
+    getPage: async () => new StubPage() as never,
+    isAttached: () => false,
+  } as unknown as CdpBrowserProvider;
+  const runManager = new RunManager({
+    ...repos,
+    provider,
+    config,
+    log: fakeLogger,
+    executorFactory: () => fakeExecutor(),
+  });
+  server = createAdminServer({ provider, config, log: fakeLogger, db, repos, runManager });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+afterEach(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+async function api(path: string, method = "GET", body?: unknown) {
+  const res = await fetch(baseUrl + path, {
+    method,
+    headers: body ? { "content-type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const json = await res.json();
+  if (json.code) console.error(path, method, JSON.stringify(json));
+  return { status: res.status, body: json };
+}
+
+describe("admin REST API", () => {
+  it("serves the UI at /", async () => {
+    const res = await fetch(baseUrl + "/");
+    expect(res.headers.get("content-type")).toContain("text/html");
+    expect(await res.text()).toContain("Booking Extranet Automation");
+  });
+
+  it("CRUD + duplicate scenarios", async () => {
+    const scenario = { id: "s1", name: "First", steps: [{ type: "log", message: "x" }] };
+    expect((await api("/api/scenarios/s1", "PUT", { scenario })).body).toEqual({ saved: "s1" });
+
+    const got = await api("/api/scenarios/s1");
+    expect(got.body).toMatchObject({ id: "s1", name: "First" });
+
+    const dup = await api("/api/scenarios/s1/duplicate", "POST");
+    expect(dup.body.duplicatedTo).toBe("s1-copy-1");
+    expect((await api("/api/scenarios/s1-copy-1")).body.name).toBe("First (copy)");
+
+    expect((await api("/api/scenarios", "PUT", { scenario: { id: "s1", name: "Renamed", steps: [] } })).body).toEqual({ saved: "s1" });
+    expect((await api("/api/scenarios/s1")).body.name).toBe("Renamed");
+
+    expect((await api("/api/scenarios/s1", "DELETE")).body).toEqual({ deleted: "s1" });
+    expect((await api("/api/scenarios/s1")).status).toBe(404);
+  });
+
+  it("rejects invalid scenarios with 400 + code", async () => {
+    const res = await api("/api/scenarios/bad", "PUT", { scenario: { id: "bad", name: "Bad", steps: [{ type: "nonsense" }] } });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe("E_SCHEMA_VALIDATION");
+  });
+
+  it("starts a run, polls status/events", async () => {
+    await api("/api/scenarios/r1", "PUT", {
+      scenario: { id: "r1", name: "Runner", steps: [{ type: "navigate", url: "https://mock.test/x" }, { type: "log", message: "done" }] },
+    });
+    const start = await api("/api/run", "POST", { scenarioId: "r1", dryRun: true });
+    const runId = start.body.runId;
+    expect(runId).toBeTruthy();
+
+    // wait for completion
+    for (let i = 0; i < 50; i++) {
+      const s = await api("/api/runs/" + runId);
+      if (s.body.status === "ok" || s.body.status === "failed") {
+        expect(s.body.status).toBe("ok");
+        expect(s.body.events.some((e: { kind: string }) => e.kind === "run_end")).toBe(true);
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    throw new Error("run did not finish");
+  });
+
+  it("reports session state", async () => {
+    const res = await api("/api/session");
+    expect(res.body).toEqual({ attached: false, session: "not_attached" });
+  });
+
+  it("lists datasets", async () => {
+    repos.datasets.append("res", [{ a: 1 }]);
+    const res = await api("/api/datasets");
+    expect(res.body.datasets[0]).toMatchObject({ name: "res", count: 1 });
+  });
+});

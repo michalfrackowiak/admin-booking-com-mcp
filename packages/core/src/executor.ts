@@ -29,6 +29,8 @@ export interface StepExecutor {
   attr(locator: Locator, within: Locator | LoopElement | undefined, name: string, timeoutMs: number): Promise<string | null>;
   /** All elements matching the locator, in document order, for forEach loops. */
   elements(locator: Locator, timeoutMs: number): Promise<LoopElement[]>;
+  /** PNG screenshot of the current page, for failure diagnostics (optional). */
+  screenshot?(): Promise<Uint8Array | undefined>;
 }
 
 /** Normalize a locator spec to a candidate list: string -> CSS, bare candidate -> [candidate]. */

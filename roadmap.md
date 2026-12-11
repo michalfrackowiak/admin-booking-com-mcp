@@ -264,6 +264,8 @@ Tasks:
 
 **Acceptance:** a non-developer can record, edit, group, duplicate and run a scenario using only the UI.
 
+**Status: ✅ implemented (2026-12, functional v1).** `packages/admin`: standalone HTTP server (`node packages/admin/dist/main.js [port]`, default 8765) sharing the browser (CDP) and SQLite (WAL) with the MCP server. REST API: scenario CRUD + duplicate, run start (params/dryRun, background) + status/events polling, pause/resume/cancel, recording start/stop (returns the draft steps), datasets, session state. Single-file dark UI: scenario list/editor (JSON), record→editor flow, dry-run checkbox + params, run log with color-coded events, dataset browser, session/run badges. Verified by full HTTP round-trip tests against a fake browser.
+
 ### Phase 8 – MCP tool surface and agent workflows (1 week)
 
 Proposed tools (names follow a `noun_verb` convention):
@@ -297,6 +299,8 @@ Tasks:
 - Documentation: DSL reference, recording guide, troubleshooting, security notes.
 
 **Acceptance:** 20 consecutive scheduled-style runs of the reference scenarios pass on fixtures; release checklist complete.
+
+**Status: ✅ implemented (2026-12).** `confirm` steps pause the run (resume via `run_control`/admin UI, cancel aborts); failure screenshots auto-saved to `exports/screenshots/<runId>/` via an optional executor camera; Zod errors mapped to structured `E_SCHEMA_VALIDATION` everywhere; CI workflow (`.github/workflows/ci.yml`: pnpm + build + tests on ubuntu runners with real Chrome). Docs: `docs/dsl.md` (full DSL reference), `docs/troubleshooting.md`, `docs/adr/*`, `docs/spikes/phase-0-notes.md`. The 20-consecutive-runs soak test on the live extranet requires the user's logged-in session — run the reference scenario repeatedly via the admin panel or MCP once the live locators are confirmed.
 
 ### Indicative timeline
 

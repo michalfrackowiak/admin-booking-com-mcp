@@ -18,19 +18,20 @@ See [`roadmap.md`](./roadmap.md) for the full plan and
 | 3 | Recorder (capture script, selector generator, drafts) | ✅ machinery; live-site validation pending user |
 | 4–5 | Expressions, conditionals, loops | ✅ |
 | 6 | Extraction and export (extractTable, datasets, XLSX/CSV/JSON) | ✅ |
-| 7 | Admin panel | pending |
+| 7 | Admin panel (API + UI) | ✅ |
 | 8 | MCP tool surface (scenario CRUD, runs, datasets) | ✅ |
-| 9 | Hardening, confirm mode, docs | pending |
+| 9 | Hardening, confirm mode, docs, CI | ✅ code-side; live soak test pending user |
 
 ## Development
 
 ```bash
 pnpm install
 pnpm build        # tsc -b across all packages
-pnpm test         # vitest
+pnpm test         # vitest (unit + real-browser integration vs mock extranet)
 
 pnpm spike:cdp    # phase-0 live spike: launch Chrome, attach over CDP (manual)
-pnpm serve:mock   # serve the mock extranet fixture site (tests)
+pnpm serve:mock   # serve the mock extranet fixture site
+node packages/admin/dist/main.js   # admin panel on http://127.0.0.1:8765
 ```
 
 ### Run the MCP server locally
@@ -53,6 +54,16 @@ locators from a recorded session on the live extranet.
 
 ## Packages
 
-- `packages/core` — config (file + env), logging, error taxonomy
-- `packages/browser` — `BrowserProvider` (CDP attach, ADR-001), Chrome launcher, session health
-- `packages/mcp-server` — MCP tool surface (stdio)
+- `packages/core` — config (file + env), logging, error taxonomy, scenario DSL schema, expression engine, interpreter, run controller
+- `packages/browser` — `BrowserProvider` (CDP attach, ADR-001), Chrome launcher, session health, Playwright step executor with locator fallback
+- `packages/recorder` — injected capture script, ranked selector generation, draft steps
+- `packages/storage` — SQLite (scenarios, runs, run events, datasets)
+- `packages/exporters` — JSON/CSV/XLSX export
+- `packages/mcp-server` — MCP tool surface (stdio) + `RunManager`
+- `packages/admin` — admin panel (REST API + web UI)
+
+## Docs
+
+- [`docs/dsl.md`](./docs/dsl.md) — scenario DSL reference
+- [`docs/troubleshooting.md`](./docs/troubleshooting.md)
+- [`docs/adr/`](./docs/adr/) — architecture decisions

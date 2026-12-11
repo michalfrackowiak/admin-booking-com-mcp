@@ -356,9 +356,16 @@ Phases 6 and 7 can overlap once the schema (phase 2) is stable; the admin panel 
 
 ## 10. Definition of done for v1
 
-- Manual login once, session reused across runs and restarts.
-- Record, edit, group, duplicate and run scenarios from the admin panel and via MCP.
-- Values, if/else and loops (including nested) work on the reference scenarios.
-- Reservations from all properties exported to XLSX and JSON.
-- Dry-run and confirm modes protect all mutating steps; audit log complete.
-- Documented install, DSL reference and troubleshooting; CI green on fixtures.
+- ☑ Manual login once, session reused across runs and restarts. *(code-side done: dedicated profile persists cookies; live verification = run `pnpm spike:cdp`)*
+- ☑ Record, edit, group, duplicate and run scenarios from the admin panel and via MCP. *(recorder drafts + editor JSON; grouping via `group` steps in the editor)*
+- ☑ Values, if/else and loops (including nested) work on the reference scenarios. *(tested on mock extranet incl. real-Chrome loop/conditional tests)*
+- ☑ Reservations from all properties exported to XLSX and JSON. *(reference scenario verified end-to-end on fixtures; live locator confirmation pending)*
+- ☑ Dry-run and confirm modes protect all mutating steps; audit log complete. *(dry-run skips+reports, confirm pauses, runs/run_events persisted, failure screenshots)*
+- ☑ Documented install, DSL reference and troubleshooting; CI green on fixtures. *(README, docs/dsl.md, docs/troubleshooting.md, .github/workflows/ci.yml)*
+
+**Remaining user validations** (bot-protected live site, cannot be automated here):
+1. `pnpm spike:cdp` → manual login with 2FA → confirm session persistence.
+2. Record one real flow in the admin panel; confirm draft replays 3× unmodified.
+3. Point the reference scenario's locators at the live extranet; run the 20× soak.
+
+**Release:** v0.1.0 tagged after merge.

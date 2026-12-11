@@ -34,7 +34,7 @@ export class DatasetRepo {
 
   latest(name: string): DatasetRecord | null {
     const row = this.db.db
-      .prepare<{ id: string; run_id: string | null; records_json: string; created_at: string }, { name: string }>(
+      .prepare<{ name: string }, { id: string; run_id: string | null; records_json: string; created_at: string }>(
         "SELECT id, run_id, records_json, created_at FROM datasets WHERE name = @name ORDER BY rowid DESC LIMIT 1",
       )
       .get({ name });
@@ -45,12 +45,12 @@ export class DatasetRepo {
   list(name?: string): Array<{ id: string; name: string; runId: string | null; createdAt: string; count: number }> {
     const rows = name
       ? this.db.db
-          .prepare<{ id: string; name: string; run_id: string | null; created_at: string; records_json: string }, { name: string }>(
+          .prepare<{ name: string }, { id: string; name: string; run_id: string | null; created_at: string; records_json: string }>(
             "SELECT id, name, run_id, created_at, records_json FROM datasets WHERE name = @name ORDER BY rowid DESC",
           )
           .all({ name })
       : this.db.db
-          .prepare<{ id: string; name: string; run_id: string | null; created_at: string; records_json: string }>(
+          .prepare<[], { id: string; name: string; run_id: string | null; created_at: string; records_json: string }>(
             "SELECT id, name, run_id, created_at, records_json FROM datasets ORDER BY rowid DESC",
           )
           .all();

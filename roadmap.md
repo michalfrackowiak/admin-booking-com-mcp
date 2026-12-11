@@ -284,6 +284,8 @@ Tasks:
 
 **Acceptance:** an MCP client can discover scenarios, run one with overridden values, stream its status and fetch the exported dataset.
 
+**Status: ✅ implemented (2026-12).** Full tool surface in `packages/mcp-server`: `browser_status`, `browser_open_login`, `scenario_list` / `scenario_get` / `scenario_save` (validates against the DSL, structured `E_SCHEMA_VALIDATION` errors) / `scenario_delete`, `scenario_run` (params overrides, dryRun, `E_RUN_CONFLICT` guard), `run_status` / `run_events` / `run_control` (pause/resume/cancel via `RunController`), `dataset_list` / `dataset_get`. `RunManager` wires interpreter ↔ storage ↔ browser ↔ exporters (timestamped export files + dataset persistence, event log incl. run start/end, dry and failures), human-like step pacing (±50% jitter) from config. Verified by an MCP-protocol test (SDK client over InMemoryTransport): tool discovery, browser_status, scenario CRUD, run + status + events, dataset fetch.
+
 ### Phase 9 – Hardening, testing, release (1.5 weeks)
 
 Tasks:

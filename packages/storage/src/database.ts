@@ -60,7 +60,7 @@ export class Database {
 
   private migrate(): void {
     const row = this.db
-      .prepare<{ user_version: number }>("PRAGMA user_version")
+      .prepare<[], { user_version: number }>("PRAGMA user_version")
       .get();
     const current = row?.user_version ?? 0;
     for (let v = current; v < MIGRATIONS.length; v++) {

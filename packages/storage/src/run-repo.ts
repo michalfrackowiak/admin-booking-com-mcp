@@ -40,8 +40,8 @@ export class RunRepo {
   get(id: string): RunRecord | null {
     const row = this.db.db
       .prepare<
-        { id: string; scenario_id: string; status: RunStatus; dry_run: number; params_json: string; error: string | null; started_at: string; finished_at: string | null },
-        { id: string }
+        { id: string },
+        { id: string; scenario_id: string; status: RunStatus; dry_run: number; params_json: string; error: string | null; started_at: string; finished_at: string | null }
       >("SELECT id, scenario_id, status, dry_run, params_json, error, started_at, finished_at FROM runs WHERE id = @id")
       .get({ id });
     if (!row) return null;
@@ -60,9 +60,9 @@ export class RunRepo {
   list(scenarioId?: string): RunRecord[] {
     const rows = scenarioId
       ? this.db.db
-          .prepare<{ id: string }, { scenario_id: string }>("SELECT id FROM runs WHERE scenario_id = @scenario_id ORDER BY started_at DESC")
+          .prepare<{ scenario_id: string }, { id: string }>("SELECT id FROM runs WHERE scenario_id = @scenario_id ORDER BY started_at DESC")
           .all({ scenario_id: scenarioId })
-      : this.db.db.prepare<{ id: string }>("SELECT id FROM runs ORDER BY started_at DESC").all();
+      : this.db.db.prepare<[], { id: string }>("SELECT id FROM runs ORDER BY started_at DESC").all();
     return rows.map((r) => this.get(r.id)!);
   }
 
@@ -87,8 +87,8 @@ export class RunRepo {
   events(runId: string, limit = 1000, offset = 0): RunEvent[] {
     const rows = this.db.db
       .prepare<
-        { ts: string; level: RunEvent["level"]; step_id: string | null; step_type: string | null; kind: string; status: string | null; message: string; data_json: string | null },
-        { run_id: string; limit: number; offset: number }
+        { run_id: string; limit: number; offset: number },
+        { ts: string; level: RunEvent["level"]; step_id: string | null; step_type: string | null; kind: string; status: string | null; message: string; data_json: string | null }
       >(
         "SELECT ts, level, step_id, step_type, kind, status, message, data_json FROM run_events WHERE run_id = @run_id ORDER BY id LIMIT @limit OFFSET @offset",
       )

@@ -33,6 +33,8 @@ export interface RunContext {
   loadScenario?: (id: string) => Promise<{ steps: AnyStep[]; values: Record<string, unknown> } | null>;
   /** Datasets accumulated by extractTable during this run. */
   datasets: Map<string, Record<string, unknown>[]>;
+  /** Base delay between steps in ms (±50% jitter); 0 disables pacing. */
+  stepDelayMs?: number;
   /** Wired by the caller to persist + write an export (returns the file path). */
   exportDataset?: (name: string, format: "json" | "csv" | "xlsx", records: Record<string, unknown>[]) => Promise<string>;
 }
@@ -93,6 +95,7 @@ export class Interpreter {
   async runSteps(steps: AnyStep[], ctx: RunContext): Promise<void> {
     for (const step of steps) {
       await ctx.controller.checkpoint();
+      await this.pace(ctx);
       if (step.enabled === false) {
         ctx.emit({ kind: "step_end", level: "debug", stepId: step.id, stepType: step.type, status: "skipped", message: "step disabled" });
         continue;
@@ -104,6 +107,14 @@ export class Interpreter {
       }
       await this.runStep(step, ctx);
     }
+  }
+
+  /** Human-like pacing: base delay +-50% jitter between steps. */
+  private async pace(ctx: RunContext): Promise<void> {
+    const base = ctx.stepDelayMs ?? 0;
+    if (base <= 0) return;
+    const jitter = base * (Math.random() - 0.5); // ±50%
+    await new Promise((r) => setTimeout(r, Math.max(0, Math.round(base + jitter))));
   }
 
   private async runStep(step: AnyStep, ctx: RunContext): Promise<void> {

@@ -204,6 +204,43 @@ describe("Interpreter — error policies and run events", () => {
   });
 });
 
+describe("Interpreter — confirm and failure screenshots", () => {
+  it("confirm pauses the run; resume lets it continue", async () => {
+    const ex = fakeExecutor();
+    const controller = new RunController();
+    const { ctx, events } = makeCtx({ controller });
+    const steps = [
+      { type: "log", message: "before" },
+      { type: "confirm", message: "really?" },
+      { type: "log", message: "after" },
+    ] as AnyStep[];
+    const run = new Interpreter(ex).runScenario({ steps, values: {} }, ctx);
+    await new Promise((r) => setTimeout(r, 30)); // let it hit the confirm
+    expect(controller.isPaused).toBe(true);
+    controller.resume();
+    await run;
+    const logs = events.filter((e) => e.kind === "log").map((e) => e.message);
+    expect(logs).toEqual(["before", "after"]);
+    expect(events.some((e) => e.kind === "confirm")).toBe(true);
+  });
+
+  it("captures a failure screenshot when a sink is wired", async () => {
+    const ex = fakeExecutor({ failOn: "click" });
+    ex.screenshot = async () => new Uint8Array([1, 2, 3]);
+    const { ctx, events } = makeCtx();
+    const sunk: string[] = [];
+    ctx.screenshotSink = async (stepType) => {
+      sunk.push(stepType);
+      return "/shots/1.png";
+    };
+    await expect(
+      new Interpreter(ex).runScenario({ steps: [{ type: "click", locator: "#x" }], values: {} }, ctx),
+    ).rejects.toMatchObject({ code: "E_STEP_FAILED" });
+    expect(sunk).toEqual(["click"]);
+    expect(events.some((e) => e.message.includes("/shots/1.png"))).toBe(true);
+  });
+});
+
 describe("Interpreter — run controller", () => {
   it("throws E_RUN_CANCELLED when cancelled between steps", async () => {
     const ex = fakeExecutor();

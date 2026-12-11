@@ -183,5 +183,12 @@ export function createPlaywrightExecutor(page: Page): StepExecutor {
       const count = await base.count();
       return Array.from({ length: count }, (_v, i) => new PlaywrightLoopElement(base.nth(i)));
     },
+    async screenshot() {
+      try {
+        return await page.screenshot({ type: "png", timeout: 5000 });
+      } catch {
+        return undefined;
+      }
+    },
   };
 }

@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { mkdir, writeFile } from "node:fs/promises";
 import { AppError, Interpreter, RunController, toAppError, type AnyStep, type Config, type Logger, type RunEvent, type StepExecutor } from "@abm/core";
 import { exportRecords } from "@abm/exporters";
 import type { CdpBrowserProvider } from "@abm/browser";
@@ -94,6 +95,13 @@ export class RunManager {
             const written = await exportRecords(records, format, path);
             this.deps.datasets.append(name, records, runId);
             return written;
+          },
+          screenshotSink: async (stepType, image) => {
+            const dir = join(this.deps.config.exportDir, "screenshots", runId);
+            const file = join(dir, `${Date.now()}-${stepType}.png`);
+            await mkdir(dir, { recursive: true });
+            await writeFile(file, image);
+            return file;
           },
           emit: (event) => {
             eventCount++;

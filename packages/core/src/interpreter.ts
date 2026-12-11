@@ -33,6 +33,8 @@ export interface RunContext {
   loadScenario?: (id: string) => Promise<{ steps: AnyStep[]; values: Record<string, unknown> } | null>;
   /** Datasets accumulated by extractTable during this run. */
   datasets: Map<string, Record<string, unknown>[]>;
+  /** Wired by the caller to persist failure screenshots (returns the file path). */
+  screenshotSink?: (stepType: AnyStep["type"], image: Uint8Array) => Promise<string>;
   /** Base delay between steps in ms (±50% jitter); 0 disables pacing. */
   stepDelayMs?: number;
   /** Wired by the caller to persist + write an export (returns the file path). */
@@ -61,6 +63,7 @@ const HANDLED_TYPES = new Set([
   "extract",
   "extractTable",
   "export",
+  "confirm",
   "break",
   "continue",
 ]);
@@ -155,6 +158,7 @@ export class Interpreter {
     } catch (e) {
       if (e instanceof BreakSignal || e instanceof ContinueSignal) throw e;
       const err = toAppError(e);
+      await this.captureFailureScreenshot(step, ctx);
       const policy = step.onError;
       const level: RunEventLevel = policy === "continue" ? "warn" : "error";
       ctx.emit({
@@ -233,12 +237,35 @@ export class Interpreter {
       case "export":
         await this.executeExport(step, ctx);
         return;
+      case "confirm":
+        // Pause the run and wait: resume via run_control / admin UI, cancel aborts.
+        ctx.emit({ kind: "confirm", level: "info", stepId: step.id, stepType: "confirm", message: step.message });
+        if (ctx.onConfirm) await ctx.onConfirm(step.message);
+        else {
+          ctx.controller.pause();
+          await ctx.controller.checkpoint(); // blocks until resumed (or throws when cancelled)
+        }
+        return;
       case "break":
         throw new BreakSignal();
       case "continue":
         throw new ContinueSignal();
       default:
         throw new AppError("E_INTERNAL", `Unhandled step type ${(step as AnyStep).type}`);
+    }
+  }
+
+  /** Best-effort failure screenshot through the executor's optional camera. */
+  private async captureFailureScreenshot(step: AnyStep, ctx: RunContext): Promise<void> {
+    if (!ctx.screenshotSink || !this.executor.screenshot) return;
+    try {
+      const image = await this.executor.screenshot();
+      if (image) {
+        const path = await ctx.screenshotSink(step.type, image);
+        ctx.emit({ kind: "log", level: "warn", stepId: step.id, stepType: step.type, message: `failure screenshot saved: ${path}` });
+      }
+    } catch {
+      // screenshots are best-effort only
     }
   }
 

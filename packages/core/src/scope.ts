@@ -14,7 +14,7 @@ export interface Scope {
 
 const TEMPLATE_RE = /\{\{\s*([\w.]+)\s*\}\}/g;
 
-function lookupPath(path: string, scope: Scope): unknown {
+export function lookupPath(path: string, scope: Scope): unknown {
   const segments = path.split(".");
   const [head, ...rest] = segments;
 
@@ -57,6 +57,11 @@ export function resolveTemplate(template: string, scope: Scope): string {
     }
     return String(value);
   });
+}
+
+/** Path lookup exposed for the expression engine. */
+export function lookupInScope(path: string, scope: Scope): unknown {
+  return lookupPath(path, scope);
 }
 
 /** Resolve a value that may itself contain templates (strings, arrays, objects). */

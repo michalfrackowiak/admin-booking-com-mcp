@@ -98,7 +98,8 @@ const stepUnionSchema = z.discriminatedUnion("type", [
   z.object({
     ...stepBase,
     type: z.literal("extract"),
-    locator: locatorSchema.optional(),
+    locator: locatorSchema,
+    within: locatorSchema.optional(),
     attr: z.enum(["text", "value", "href"]).default("text"),
     into: z.string(),
   }),
@@ -106,6 +107,8 @@ const stepUnionSchema = z.discriminatedUnion("type", [
   z.object({ ...stepBase, type: z.literal("export"), name: z.string(), format: z.enum(["json", "csv", "xlsx"]).default("json") }),
   z.object({ ...stepBase, type: z.literal("confirm"), message: z.string() }),
   z.object({ ...stepBase, type: z.literal("log"), message: z.string(), level: z.enum(["debug", "info", "warn"]).default("info") }),
+  z.object({ ...stepBase, type: z.literal("break") }),
+  z.object({ ...stepBase, type: z.literal("continue") }),
   groupSchema,
   ifSchema,
   forEachSchema,

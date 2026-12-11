@@ -184,6 +184,8 @@ Tasks:
 
 **Acceptance:** from an MCP client, the user can open Chrome, log in manually, and `browser_status` reports `authenticated`.
 
+**Status: ✅ implemented (2026-12).** `packages/core` (config file+env, pino logging, error taxonomy), `packages/browser` (`BrowserProvider`, `CdpBrowserProvider` with CDP attach + auto-launch, `classifySession` health check, Chrome launcher for Windows/macOS/Linux), `packages/mcp-server` (stdio server, `browser_status`, `browser_open_login`). TS strict, pnpm workspaces, Vitest, `pnpm build` green, 13 tests passing. Remaining manual step: user runs the Phase-0 live spike to confirm login persistence.
+
 ### Phase 2 – Scenario model, storage, linear runner (1.5 weeks)
 
 Tasks:

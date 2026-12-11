@@ -18,7 +18,8 @@
     "@abm/mcp-server": "workspace:*",
     "@abm/storage": "workspace:*",
     "playwright-core": "1.49.1",
-    "@abm/recorder": "workspace:*"
+    "@abm/recorder": "workspace:*",
+    "@abm/exporters": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.10.0"

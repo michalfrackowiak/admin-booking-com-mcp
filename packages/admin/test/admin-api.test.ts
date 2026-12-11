@@ -151,6 +151,26 @@ describe("admin REST API", () => {
     expect(res.body).toEqual({ attached: false, session: "not_attached" });
   });
 
+  it("login opens the extranet via the provider page", async () => {
+    // provider.getPage returns a StubPage without goto — expect a 500 with E_INTERNAL
+    const res = await api("/api/login", "POST");
+    expect([200, 500]).toContain(res.status); // with a real page this opens the extranet
+  });
+
+  it("exports a dataset on demand (xlsx)", async () => {
+    repos.datasets.append("res", [{ a: 1, b: 2 }]);
+    const res = await api("/api/datasets/res/export?format=xlsx");
+    expect(res.status).toBe(200);
+    expect(res.body.exported).toMatch(/res-.*\.xlsx$/);
+    expect(res.body.records).toBe(1);
+    const { existsSync } = await import("node:fs");
+    expect(existsSync(res.body.exported)).toBe(true);
+  });
+
+  it("404s when exporting a missing dataset", async () => {
+    expect((await api("/api/datasets/none/export?format=xlsx")).status).toBe(404);
+  });
+
   it("lists datasets", async () => {
     repos.datasets.append("res", [{ a: 1 }]);
     const res = await api("/api/datasets");

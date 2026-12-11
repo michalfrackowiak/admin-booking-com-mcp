@@ -252,6 +252,8 @@ Tasks:
 
 **Acceptance:** reservations scenario yields a correct XLSX/JSON on fixtures; schema of extracted fields is validated.
 
+**Status: ✅ implemented (2026-12).** `extractTable` step (row locator + typed field extractors: string/number/money/date coercion in `core/src/coerce.ts`; fields support row-relative locators, `valueRef` scope references, or whole-row text; `dedupeKey`); datasets accumulate per run in `RunContext.datasets`, visible to templates/expressions; `DatasetRepo` (append with dedupe against previous snapshot, per-run history, `rowid`-ordered); `packages/exporters` (JSON, CSV with escaping, XLSX via exceljs); `export` step writes via the wired exporter. Reference scenario committed at `scenarios/reference-reservations-export.json` and exercised end-to-end against the mock extranet (real Chrome): 2 properties → deduped reservations → XLSX+JSON written and verified.
+
 ### Phase 7 – Admin panel (2–2.5 weeks)
 
 Tasks:

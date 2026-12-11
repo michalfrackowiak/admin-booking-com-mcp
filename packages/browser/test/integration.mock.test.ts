@@ -46,6 +46,7 @@ function makeCtx(): RunContext {
     dryRun: false,
     defaultTimeoutMs: 5000,
     elementStack: [],
+    datasets: new Map(),
     emit: (e) => events.push({ ...e, ts: new Date().toISOString() }),
   };
 }
@@ -90,6 +91,41 @@ describe("integration: interpreter + playwright executor vs mock extranet", () =
     await new Interpreter(executor).runScenario(scenario, ctx);
     const dry = events.filter((e) => e.status === "dry");
     expect(dry.map((e) => e.stepType)).toEqual(["fill", "click"]);
+  });
+
+  it("runs the reference reservations-export scenario end-to-end", { timeout: 90_000 }, async () => {
+    if (!browser) return;
+    const { readFileSync, mkdtempSync } = await import("node:fs");
+    const { exportRecords } = await import("@abm/exporters");
+    const page = await browser.newPage();
+    const executor = createPlaywrightExecutor(page);
+    const ctx = makeCtx();
+    ctx.scope.values = { extranetBase: BASE, exportName: "reservations" };
+    const exported: Array<{ format: string; path: string }> = [];
+    const outDir = mkdtempSync(join(tmpdir(), "abm-ref-export-"));
+    ctx.exportDataset = async (name, format, records) => {
+      const p = await exportRecords(records, format, join(outDir, `${name}.${format}`));
+      exported.push({ format, path: p });
+      return p;
+    };
+
+    // reference scenario, pointed at the mock extranet
+    const raw = JSON.parse(readFileSync(fileURLToPath(new URL("../../../scenarios/reference-reservations-export.json", import.meta.url)), "utf8"));
+    raw.steps[0].url = `${BASE}/index.html`; // dashboard = property list
+    raw.steps[3].do[0].url = `${BASE}/reservations.html?prop={{property.propertyId}}`;
+    const scenario = parseScenario(raw);
+
+    await new Interpreter(executor).runScenario(scenario, ctx);
+
+    const data = ctx.datasets.get("reservations")!;
+    // the mock serves the same reservations for both properties; dedupe by
+    // confirmation collapses them — exactly the intended semantics
+    expect(data).toHaveLength(3);
+    expect(data[0]).toEqual({ confirmation: "ABC123", guest: "Jane Doe", status: "confirmed", total: 180, propertyId: "1001" });
+    expect(exported.map((e) => e.format).sort()).toEqual(["json", "xlsx"]);
+    for (const e of exported) expect(readFileSync(e.path)).toBeTruthy();
+    rmSync(outDir, { recursive: true, force: true });
+    await page.close();
   });
 
   it("falls back to later locator candidates and throws E_LOCATOR_NOT_FOUND when none match", { timeout: 90_000 }, async () => {

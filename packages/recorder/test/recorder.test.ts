@@ -44,6 +44,7 @@ function makeCtx(): RunContext {
     dryRun: false,
     defaultTimeoutMs: 5000,
     elementStack: [],
+    datasets: new Map(),
     emit: (e) => events.push({ ...e, ts: new Date().toISOString() }),
   };
 }

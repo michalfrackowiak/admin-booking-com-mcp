@@ -1,4 +1,5 @@
 import { AppError, toAppError } from "./errors.js";
+import { coerceValue } from "./coerce.js";
 import type { AnyStep, Locator } from "./scenario-schema.js";
 import { resolveValue, type Scope } from "./scope.js";
 import { evaluateCondition, evaluateExpression } from "./expressions.js";
@@ -30,6 +31,10 @@ export interface RunContext {
   onConfirm?: (message: string) => Promise<void>;
   /** Wired by the caller to support callScenario (storage lookup). */
   loadScenario?: (id: string) => Promise<{ steps: AnyStep[]; values: Record<string, unknown> } | null>;
+  /** Datasets accumulated by extractTable during this run. */
+  datasets: Map<string, Record<string, unknown>[]>;
+  /** Wired by the caller to persist + write an export (returns the file path). */
+  exportDataset?: (name: string, format: "json" | "csv" | "xlsx", records: Record<string, unknown>[]) => Promise<string>;
 }
 
 class BreakSignal {}
@@ -52,6 +57,8 @@ const HANDLED_TYPES = new Set([
   "forEach",
   "callScenario",
   "extract",
+  "extractTable",
+  "export",
   "break",
   "continue",
 ]);
@@ -209,6 +216,12 @@ export class Interpreter {
       case "callScenario":
         await this.runCallScenario(step, ctx, timeoutMs);
         return;
+      case "extractTable":
+        await this.executeExtractTable(step, ctx, timeoutMs);
+        return;
+      case "export":
+        await this.executeExport(step, ctx);
+        return;
       case "break":
         throw new BreakSignal();
       case "continue":
@@ -233,14 +246,17 @@ export class Interpreter {
     const max = step.maxIterations ?? Number.POSITIVE_INFINITY;
 
     if (locator) {
-      const elements = await this.executor.elements(locator, timeoutMs);
-      const n = Math.min(elements.length, max);
-      for (let i = 0; i < n; i++) {
+      // Re-query the list every iteration (roadmap §4): the DOM may re-render or
+      // the flow may navigate away and back between iterations.
+      for (let i = 0; i < max; i++) {
         await ctx.controller.checkpoint();
-        const text = await elements[i]!.text();
+        const fresh = await this.executor.elements(locator, timeoutMs);
+        if (i >= fresh.length) break; // list gone or shorter than expected
+        const el = fresh[i]!;
+        const text = await el.text();
         try {
           ctx.scope.loopVars.push({ [itemAs]: { index: i, text }, index: i });
-          ctx.elementStack.push(elements[i]!);
+          ctx.elementStack.push(el);
           await this.runSteps(step.do as AnyStep[], ctx);
         } catch (e) {
           if (e instanceof BreakSignal) break;
@@ -315,6 +331,70 @@ export class Interpreter {
       value = await this.executor.attr(step.locator, root, attrName, timeoutMs);
     }
     ctx.scope.vars[step.into] = value;
+  }
+
+  private async executeExtractTable(
+    step: Extract<AnyStep, { type: "extractTable" }>,
+    ctx: RunContext,
+    timeoutMs: number,
+  ): Promise<void> {
+    const rows = await this.executor.elements(step.locator, timeoutMs);
+    const existing = ctx.datasets.get(step.into) ?? [];
+    const dedupeField = step.dedupeKey;
+    const seen = new Set(
+      dedupeField ? existing.map((r) => String(r[dedupeField])) : [],
+    );
+    let appended = 0;
+    for (const row of rows) {
+      const record: Record<string, unknown> = {};
+      for (const field of step.fields) {
+        let raw: string | null;
+        if (field.valueRef) {
+          raw = evaluateExpression(field.valueRef, ctx.scope) as string | null;
+        } else if (field.locator) {
+          raw = await this.fieldValue(field, row, timeoutMs);
+        } else {
+          raw = await row.text();
+        }
+        record[field.name] = coerceValue(field.type ?? "string", raw);
+      }
+      const key = dedupeField ? String(record[dedupeField]) : JSON.stringify(record);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      existing.push(record);
+      appended++;
+    }
+    ctx.datasets.set(step.into, existing);
+    ctx.scope.vars[step.into] = existing; // visible to templates/expressions
+    ctx.emit({
+      kind: "log",
+      level: "info",
+      stepId: step.id,
+      stepType: "extractTable",
+      message: `extracted ${appended} records into "${step.into}" (${existing.length} total)`,
+    });
+  }
+
+  private async fieldValue(
+    field: { locator?: Locator; attr: "text" | "value" | "href"; type: string; name: string },
+    row: LoopElement,
+    timeoutMs: number,
+  ): Promise<string | null> {
+    if (!field.locator) return row.text();
+    if (field.attr === "text") return this.executor.text(field.locator, row, timeoutMs);
+    return this.executor.attr(field.locator, row, field.attr, timeoutMs);
+  }
+  private async executeExport(step: Extract<AnyStep, { type: "export" }>, ctx: RunContext): Promise<void> {
+    if (!ctx.exportDataset) {
+      throw new AppError("E_INTERNAL", "export is not available (no exporter wired)");
+    }
+    const name = resolveValue(step.name, ctx.scope);
+    const records = ctx.datasets.get(name);
+    if (!records || records.length === 0) {
+      throw new AppError("E_EXPORT_FAILED", `Dataset "${name}" is empty or missing`);
+    }
+    const path = await ctx.exportDataset(name, step.format ?? "json", records);
+    ctx.emit({ kind: "log", level: "info", stepId: step.id, stepType: "export", message: `exported ${records.length} records to ${path}` });
   }
 
   private async executeAssert(

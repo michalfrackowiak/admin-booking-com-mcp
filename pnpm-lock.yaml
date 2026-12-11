@@ -68,6 +68,12 @@ importers:
       '@abm/core':
         specifier: workspace:*
         version: link:../core
+      '@abm/exporters':
+        specifier: workspace:*
+        version: link:../exporters
+      '@abm/storage':
+        specifier: workspace:*
+        version: link:../storage
       '@modelcontextprotocol/sdk':
         specifier: ^1.12.0
         version: 1.32.2(zod@3.25.76)

@@ -35,8 +35,8 @@ export class ScenarioRepo {
   get(id: string): Scenario | null {
     const row = this.db.db
       .prepare<
-        { name: string; description: string; schema_version: number; tags: string; values_json: string; steps_json: string; created_at: string; updated_at: string },
-        { id: string }
+        { id: string },
+        { name: string; description: string; schema_version: number; tags: string; values_json: string; steps_json: string; created_at: string; updated_at: string }
       >("SELECT name, description, schema_version, tags, values_json, steps_json, created_at, updated_at FROM scenarios WHERE id = @id")
       .get({ id });
     if (!row) return null;
@@ -62,11 +62,11 @@ export class ScenarioRepo {
 
   list(): Array<Pick<Scenario, "id" | "name" | "description" | "tags"> & { updatedAt: string }> {
     const rows = this.db.db
-      .prepare<{ id: string; name: string; description: string; tags: string; updated_at: string }>(
+      .prepare<[], { id: string; name: string; description: string; tags: string; updated_at: string }>(
         "SELECT id, name, description, tags, updated_at FROM scenarios ORDER BY updated_at DESC",
       )
       .all();
-    return rows.map((r) => ({
+    return rows.map((r): { id: string; name: string; description: string; tags: string[]; updatedAt: string } => ({
       id: r.id,
       name: r.name,
       description: r.description,

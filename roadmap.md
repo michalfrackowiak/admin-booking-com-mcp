@@ -212,6 +212,8 @@ Tasks:
 
 **Acceptance:** record a 10-step real flow; replay succeeds without edits on at least 3 consecutive runs.
 
+**Status: ✅ implemented (2026-12, machinery + automated tests).** `packages/recorder`: injected capture script (runs in every frame; captures click/fill/select/check/Enter with keystroke merging at first-keystroke timestamps), in-page ranked selector generation (testId → role+name → label → text → unique CSS path → absolute XPath), `Recorder` class (per-context shared binding, draft assembly with navigation interleaving, `markValueAsVariable` for turning typed values into `{{values.x}}` references). Verified by automated tests that record a flow on the mock extranet and replay the draft unmodified via the interpreter. The live-site acceptance (3 consecutive replays on the real extranet) is a manual user validation step — run `pnpm spike:cdp`, log in, then record via the admin panel (Phase 7).
+
 ### Phase 4 – Values, groups, duplication, conditionals (1.5 weeks)
 
 Tasks:

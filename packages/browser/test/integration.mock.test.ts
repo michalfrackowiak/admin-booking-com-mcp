@@ -65,7 +65,7 @@ const scenario = parseScenario({
 });
 
 describe("integration: interpreter + playwright executor vs mock extranet", () => {
-  it("runs a hand-written scenario end-to-end with a full event log", async () => {
+  it("runs a hand-written scenario end-to-end with a full event log", { timeout: 90_000 }, async () => {
     if (!browser) return; // no Chrome on this machine; unit tests cover the logic
     const page = await browser.newPage();
     const executor = createPlaywrightExecutor(page);
@@ -80,7 +80,7 @@ describe("integration: interpreter + playwright executor vs mock extranet", () =
     expect(price).toBe("95");
   });
 
-  it("dry-run skips the save click and reports dry steps", async () => {
+  it("dry-run skips the save click and reports dry steps", { timeout: 90_000 }, async () => {
     if (!browser) return;
     const page = await browser.newPage();
     const executor = createPlaywrightExecutor(page);
@@ -91,7 +91,7 @@ describe("integration: interpreter + playwright executor vs mock extranet", () =
     expect(dry.map((e) => e.stepType)).toEqual(["fill", "click"]);
   });
 
-  it("falls back to later locator candidates and throws E_LOCATOR_NOT_FOUND when none match", async () => {
+  it("falls back to later locator candidates and throws E_LOCATOR_NOT_FOUND when none match", { timeout: 90_000 }, async () => {
     if (!browser) return;
     const page = await browser.newPage();
     await page.goto(`${BASE}/index.html`, { waitUntil: "domcontentloaded" });

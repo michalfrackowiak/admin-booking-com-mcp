@@ -68,6 +68,22 @@ importers:
 
   packages/mock-extranet: {}
 
+  packages/recorder:
+    dependencies:
+      '@abm/browser':
+        specifier: workspace:*
+        version: link:../browser
+      '@abm/core':
+        specifier: workspace:*
+        version: link:../core
+      playwright-core:
+        specifier: 1.49.1
+        version: 1.49.1
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.8
+
   packages/storage:
     dependencies:
       '@abm/core':

@@ -16,6 +16,8 @@ export type ErrorCode =
   | "E_SCHEMA_VALIDATION"
   | "E_STORAGE"
   | "E_RUN_CONFLICT"
+  | "E_RUN_CANCELLED"
+  | "E_RUN_PAUSED"
   | "E_CONFIRM_REQUIRED"
   | "E_EXPRESSION"
   | "E_EXPORT_FAILED"

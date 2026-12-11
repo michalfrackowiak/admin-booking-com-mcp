@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Mock Extranet — Reservations</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; }
+  table { border-collapse: collapse; } td, th { border: 1px solid #ccc; padding: .4rem .8rem; }
+  nav a { margin-right: .5rem; }
+</style></head>
+<body>
+  <h1>Reservations</h1>
+  <main>
+    <table data-testid="reservations-table" id="reservations">
+      <thead><tr><th>Confirmation</th><th>Guest</th><th>Status</th><th>Total</th></tr></thead>
+      <tbody>
+        <tr data-reservation-row data-confirmation="ABC123">
+          <td class="confirmation">ABC123</td><td class="guest-name">Jane Doe</td>
+          <td class="status">confirmed</td><td class="total">180.00 EUR</td>
+        </tr>
+        <tr data-reservation-row data-confirmation="DEF456">
+          <td class="confirmation">DEF456</td><td class="guest-name">Max Mustermann</td>
+          <td class="status">cancelled</td><td class="total">95.50 EUR</td>
+        </tr>
+        <tr data-reservation-row data-confirmation="GHI789">
+          <td class="confirmation">GHI789</td><td class="guest-name">Ana Silva</td>
+          <td class="status">confirmed</td><td class="total">240.00 EUR</td>
+        </tr>
+      </tbody>
+    </table>
+    <nav>
+      <a class="page-link" href="?page=1" data-page="1">Page 1</a>
+      <a class="page-link" href="?page=2" data-page="2">Page 2</a>
+    </nav>
+  </main>
+</body>
+</html>

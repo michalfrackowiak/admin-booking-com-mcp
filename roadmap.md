@@ -198,6 +198,8 @@ Tasks:
 
 **Acceptance:** a hand-written JSON scenario runs end-to-end against the mock extranet, with a full run log.
 
+**Status: ✅ implemented (2026-12).** `packages/core`: full DSL schema (all §4 step types, ranked-candidate locators, string shorthand), recursive `parseSteps`/`parseScenario` validation, templating with scope precedence (loop vars → vars → params → values), `RunController` (pause/resume/cancel), linear `Interpreter` (navigate/click/fill/select/check/press/wait/assert/setValue/log/group) with per-step timeouts, `onError` policies and dry-run mode. `packages/storage`: SQLite (better-sqlite3, WAL), scenarios/runs/run_events/datasets tables, scenario JSON import/export with validation. `packages/browser`: `PlaywrightStepExecutor` with candidate-fallback locator resolution (E_LOCATOR_NOT_FOUND lists all tried candidates). `packages/mock-extranet`: fixture site (properties, pricing with save-triggered DOM re-render, reservations with pagination, login page) + static server. 45 tests green including 3 integration tests driving real Chrome against the mock site.
+
 ### Phase 3 – Recorder (2 weeks)
 
 Tasks:

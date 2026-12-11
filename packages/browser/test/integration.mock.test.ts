@@ -1,0 +1,103 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium, type Browser } from "playwright-core";
+import { createPlaywrightExecutor } from "../src/execute.js";
+import { chromeCandidates } from "../src/launcher.js";
+import { Interpreter, parseScenario, type RunEvent, type RunContext } from "@abm/core";
+import { existsSync } from "node:fs";
+
+const PORT = 8199;
+const BASE = `http://127.0.0.1:${PORT}`;
+
+let server: ReturnType<typeof spawn>;
+let browser: Browser | null = null;
+let dir: string;
+const events: RunEvent[] = [];
+
+const chromePath = chromeCandidates().find((p) => p && existsSync(p));
+const hasChrome = Boolean(chromePath);
+
+beforeAll(async () => {
+  server = spawn(process.execPath, [fileURLToPath(new URL("../../mock-extranet/serve.mjs", import.meta.url)), String(PORT)], {
+    stdio: "ignore",
+  });
+  await new Promise((r) => setTimeout(r, 600));
+  if (hasChrome) {
+    dir = mkdtempSync(join(tmpdir(), "abm-browser-"));
+    browser = await chromium.launchPersistentContext(dir, { executablePath: chromePath!, headless: true });
+  }
+});
+
+afterAll(async () => {
+  if (browser) await browser.close();
+  if (dir) rmSync(dir, { recursive: true, force: true });
+  server?.kill();
+});
+
+function makeCtx(): RunContext {
+  events.length = 0;
+  return {
+    scope: { values: { newPrice: "95" }, params: {}, vars: {}, loopVars: [] },
+    controller: { checkpoint: async () => {} } as never,
+    dryRun: false,
+    defaultTimeoutMs: 5000,
+    emit: (e) => events.push({ ...e, ts: new Date().toISOString() }),
+  };
+}
+
+const scenario = parseScenario({
+  id: "mock-price-update",
+  name: "Update single room price on mock extranet",
+  values: { newPrice: "95" },
+  steps: [
+    { type: "navigate", url: `${BASE}/pricing.html` },
+    { type: "assert", kind: "visible", locator: [{ kind: "testId", testId: "rooms-table" }] },
+    { type: "fill", locator: [{ kind: "label", label: "Price for Single Budget" }, { kind: "css", css: "[data-room-id=r1] .price-input" }], value: "{{values.newPrice}}" },
+    { type: "click", locator: [{ kind: "role", role: "button", name: "Save prices" }, { kind: "css", css: "#save-prices" }] },
+    { type: "wait", selector: { kind: "testId", testId: "saved-toast" } },
+    { type: "assert", kind: "text", locator: [{ kind: "testId", testId: "saved-toast" }], value: "saved successfully" },
+    { type: "assert", kind: "url", value: "pricing.html" },
+  ],
+});
+
+describe("integration: interpreter + playwright executor vs mock extranet", () => {
+  it("runs a hand-written scenario end-to-end with a full event log", async () => {
+    if (!browser) return; // no Chrome on this machine; unit tests cover the logic
+    const page = await browser.newPage();
+    const executor = createPlaywrightExecutor(page);
+    await new Interpreter(executor).runScenario(scenario, makeCtx());
+
+    const stepEnds = events.filter((e) => e.kind === "step_end" && e.status === "ok");
+    expect(stepEnds.length).toBe(scenario.steps.length);
+    expect(events.at(-1)).toMatchObject({ kind: "run_end", status: "ok" });
+
+    // the value persisted through the mock's save + re-render
+    const price = await page.locator("[data-room-id=r1] .price-input").inputValue();
+    expect(price).toBe("95");
+  });
+
+  it("dry-run skips the save click and reports dry steps", async () => {
+    if (!browser) return;
+    const page = await browser.newPage();
+    const executor = createPlaywrightExecutor(page);
+    const ctx = makeCtx();
+    ctx.dryRun = true;
+    await new Interpreter(executor).runScenario(scenario, ctx);
+    const dry = events.filter((e) => e.status === "dry");
+    expect(dry.map((e) => e.stepType)).toEqual(["fill", "click"]);
+  });
+
+  it("falls back to later locator candidates and throws E_LOCATOR_NOT_FOUND when none match", async () => {
+    if (!browser) return;
+    const page = await browser.newPage();
+    await page.goto(`${BASE}/index.html`, { waitUntil: "domcontentloaded" });
+    const executor = createPlaywrightExecutor(page);
+    await expect(executor.click([{ kind: "css", css: "#does-not-exist" }, { kind: "text", text: "no such text" }], undefined, 1500)).rejects.toMatchObject({
+      code: "E_LOCATOR_NOT_FOUND",
+    });
+  });
+});

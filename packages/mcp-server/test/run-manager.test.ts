@@ -15,10 +15,11 @@ let exportDir: string;
 const fakeLogger = { child: () => fakeLogger, info: () => {}, error: () => {}, warn: () => {}, debug: () => {} } as unknown as Logger;
 const fakeConfig = { stepTimeoutMs: 5000, stepDelayMs: 0, exportDir: "" } as unknown as Config;
 
-function fakeProvider(executor: StepExecutor): CdpBrowserProvider {
+function fakeProvider(executor: StepExecutor, sessionState?: () => Promise<{ state: string }>): CdpBrowserProvider {
   return {
     getPage: async () => ({}) as never,
     isAttached: () => true,
+    ...(sessionState ? { sessionState } : {}),
   } as unknown as CdpBrowserProvider;
 }
 
@@ -113,6 +114,78 @@ describe("RunManager", () => {
     await expect(mgr.run("test-run")).rejects.toMatchObject({ code: "E_RUN_CONFLICT" });
     release();
     await first;
+  });
+
+  // Roadmap_v2 R7: async starts and wait.
+  it("start() returns {runId} immediately and completes in the background", async () => {
+    const ex = fakeExecutor();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    ex.click = async () => {
+      await gate;
+    };
+    const mgr = new RunManager({ ...repos, provider: fakeProvider(ex), config: { ...fakeConfig, exportDir }, log: fakeLogger, executorFactory: () => ex });
+    const { runId } = mgr.start("test-run");
+    expect(mgr.status(runId)!.status).toBe("running");
+    release();
+    await expect(mgr.waitFor(runId, 5000)).resolves.toMatchObject({ runId, status: "ok", timedOut: false });
+  });
+
+  it("waitFor times out (timedOut:true) while the run keeps going", async () => {
+    const ex = fakeExecutor();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    ex.click = async () => {
+      await gate;
+    };
+    const mgr = new RunManager({ ...repos, provider: fakeProvider(ex), config: { ...fakeConfig, exportDir }, log: fakeLogger, executorFactory: () => ex });
+    const { runId } = mgr.start("test-run");
+    await expect(mgr.waitFor(runId, 100)).resolves.toMatchObject({ runId, timedOut: true });
+    release();
+  });
+
+  it("start() rejects synchronously when another run is active", async () => {
+    const ex = fakeExecutor();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    ex.navigate = async () => {
+      await gate;
+    };
+    const mgr = new RunManager({ ...repos, provider: fakeProvider(ex), config: { ...fakeConfig, exportDir }, log: fakeLogger, executorFactory: () => ex });
+    const { runId } = mgr.start("test-run");
+    expect(() => mgr.start("test-run")).toThrow(/Another run is active/);
+    release();
+    await mgr.waitFor(runId, 5000);
+  });
+
+  // Roadmap_v2 R8: session watchdog pauses the run and emits the event;
+  // resume after the user logs back in lets it finish.
+  it("pauses with E_SESSION_LOGGED_OUT when the session drops; resume continues", async () => {
+    const ex = fakeExecutor();
+    let state = "logged_out";
+    const mgr = new RunManager({
+      ...repos,
+      provider: fakeProvider(ex, async () => ({ state })),
+      config: { ...fakeConfig, exportDir },
+      log: fakeLogger,
+      executorFactory: () => ex,
+    });
+    const runPromise = mgr.run("test-run"); // navigate (no probe) → click (mutating → probe)
+    await new Promise((r) => setTimeout(r, 50));
+    expect(mgr.isRunning()).toBe(true); // still running, but blocked on the watchdog
+    state = "authenticated"; // the user logged back in
+    mgr.resume();
+    const summary = await runPromise;
+    expect(summary.status).toBe("ok");
+    const events = mgr.events(summary.runId);
+    expect(events.some((e) => (e.data as { code?: string } | undefined)?.code === "E_SESSION_LOGGED_OUT")).toBe(true);
+  });
+
+  it("does not probe when the provider cannot report session state", async () => {
+    const ex = fakeExecutor();
+    const mgr = new RunManager({ ...repos, provider: fakeProvider(ex), config: { ...fakeConfig, exportDir }, log: fakeLogger, executorFactory: () => ex });
+    const summary = await mgr.run("test-run");
+    expect(summary.status).toBe("ok"); // no sessionProbe wired — no crash
   });
 
   it("exports datasets through the wired exporter and persists them", async () => {

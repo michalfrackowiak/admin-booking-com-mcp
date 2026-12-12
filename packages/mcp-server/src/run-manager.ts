@@ -1,7 +1,7 @@
 import { readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
-import { AppError, Interpreter, RunController, toAppError, type AnyStep, type Config, type Logger, type RunEvent, type StepExecutor } from "@abm/core";
+import { AppError, Interpreter, RunController, toAppError, type AnyStep, type Config, type Logger, type RunEvent, type SessionHealth, type StepExecutor } from "@abm/core";
 import { exportRecords } from "@abm/exporters";
 import type { RunLock } from "@abm/storage";
 import type { CdpBrowserProvider } from "@abm/browser";
@@ -31,7 +31,8 @@ export function exportFileName(name: string, format: string, at = new Date()): s
 
 /**
  * Owns the single active run, wires the interpreter to storage, browser and
- * exporters, and exposes run control (pause/resume/cancel).
+ * exporters, and exposes run control (pause/resume/cancel) plus async starts
+ * and wait (roadmap_v2 R7).
  */
 export class RunManager {
   private active: { runId: string; controller: RunController } | null = null;
@@ -60,6 +61,51 @@ export class RunManager {
     return this.active !== null;
   }
 
+  /**
+   * Start a run without blocking (roadmap_v2 R7): returns {runId} immediately;
+   * the run proceeds in the background. Use status()/waitFor() to follow it.
+   */
+  start(scenarioId: string, options: RunOptions = {}): { runId: string } {
+    if (this.active) {
+      throw new AppError("E_RUN_CONFLICT", "Another run is active. Pause/cancel it or wait for it to finish.", {
+        runId: this.active.runId,
+      });
+    }
+    const held = this.deps.runLock?.get();
+    if (held) {
+      throw new AppError("E_RUN_CONFLICT", "Another run is active (cross-process lock)", {
+        runId: held.runId,
+        acquiredAt: held.acquiredAt,
+      });
+    }
+    this.deps.scenarios.getOrThrow(scenarioId); // validate early, synchronously
+    void this.run(scenarioId, options).catch(() => undefined); // run() reports via storage
+    const runId = this.lastRunId;
+    if (!runId) throw new AppError("E_INTERNAL", "async run did not start");
+    return { runId };
+  }
+
+  /**
+   * Poll a run until it reaches a terminal status or the timeout elapses
+   * (roadmap_v2 R7, run_wait). Reads storage, so it also works for runs
+   * started by the other process (MCP server / admin panel).
+   */
+  async waitFor(
+    runId: string,
+    timeoutMs = 300_000,
+  ): Promise<{ runId: string; status: RunStatus; timedOut: boolean }> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const s = this.status(runId);
+      if (!s) throw new AppError("E_STORAGE", `Run not found: ${runId}`);
+      if (s.status !== "running" && s.status !== "paused") {
+        return { runId, status: s.status, timedOut: false };
+      }
+      if (Date.now() >= deadline) return { runId, status: s.status, timedOut: true };
+      await new Promise((r) => setTimeout(r, Math.min(500, Math.max(50, deadline - Date.now()))));
+    }
+  }
+
   /** One-off maintenance: purge old runs/events + prune screenshots (roadmap_v2 R5). Call at server start. */
   maintain(): void {
     const days = this.deps.config.retentionDays ?? 30;
@@ -85,6 +131,26 @@ export class RunManager {
   /** Try to acquire the cross-process run lock (roadmap_v2 R4). */
   private acquireLock(runId: string, force: boolean): void {
     if (this.deps.runLock) this.deps.runLock.acquire(runId, force);
+  }
+
+  /**
+   * Session watchdog probe (roadmap_v2 R8): maps the provider's session state
+   * to the interpreter's health union. Unprobeable (browser detached) counts
+   * as ok — the watchdog must not block runs it cannot observe.
+   */
+  private sessionProbe(): (() => Promise<SessionHealth>) | undefined {
+    const p = this.deps.provider as { sessionState?: unknown };
+    if (typeof p.sessionState !== "function") return undefined;
+    return async () => {
+      try {
+        const { state } = await (p.sessionState as () => Promise<{ state: string }>)();
+        if (state === "logged_out") return "logged_out";
+        if (state === "challenge") return "challenge";
+        return "ok"; // authenticated / unknown / not_attached
+      } catch {
+        return "ok";
+      }
+    };
   }
 
   /** Run a scenario to completion. Only one run may be active at a time. */
@@ -122,6 +188,7 @@ export class RunManager {
           stepDelayMs: this.deps.config.stepDelayMs,
           datasets,
           elementStack: [],
+          sessionProbe: this.sessionProbe(),
           loadScenario: async (id) => this.deps.scenarios.get(id),
           exportDataset: async (name, format, records) => {
             const path = join(this.deps.config.exportDir, exportFileName(name, format));

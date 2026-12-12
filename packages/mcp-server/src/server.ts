@@ -1,4 +1,4 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z, ZodError } from "zod";
 import { AppError } from "@abm/core";
 import type { CdpBrowserProvider } from "@abm/browser";
@@ -147,16 +147,37 @@ export function buildServer(deps: Deps): McpServer {
     {
       title: "Run scenario",
       description:
-        "Run a scenario end-to-end in the logged-in browser and return the run summary (status, datasets). Supports dryRun (reads/assertions only, mutating steps reported but skipped) and params overrides for value templating. Only one run may be active; E_RUN_CONFLICT is returned otherwise.",
+        "Run a scenario end-to-end in the logged-in browser and return the run summary (status, datasets). Supports dryRun (reads/assertions only, mutating steps reported but skipped), params overrides for value templating, and wait (default true; wait: false starts the run and returns {runId} immediately — follow with run_wait/run_status). Only one run may be active; E_RUN_CONFLICT is returned otherwise.",
       inputSchema: {
         id: z.string().min(1),
         params: z.record(z.unknown()).optional(),
         dryRun: z.boolean().optional(),
+        wait: z.boolean().optional(),
       },
     },
-    async ({ id, params, dryRun }) => {
+    async ({ id, params, dryRun, wait }) => {
       try {
+        if (wait === false) {
+          return text({ ...runManager.start(id, { params, dryRun }), started: true });
+        }
         return text(await runManager.run(id, { params, dryRun }));
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "run_wait",
+    {
+      title: "Wait for run",
+      description:
+        "Block until the run reaches a terminal status (ok/failed/cancelled) or the timeout elapses; returns {runId, status, timedOut}. Use after scenario_run with wait: false.",
+      inputSchema: { runId: z.string().min(1), timeoutMs: z.number().int().min(100).max(3_600_000).optional() },
+    },
+    async ({ runId, timeoutMs }) => {
+      try {
+        return text(await runManager.waitFor(runId, timeoutMs ?? 300_000));
       } catch (e) {
         return fail(e);
       }
@@ -218,15 +239,115 @@ export function buildServer(deps: Deps): McpServer {
 
   server.registerTool(
     "dataset_get",
-    { title: "Get dataset", description: "Fetch the records of the most recent dataset with the given name.", inputSchema: { name: z.string().min(1) } },
+    {
+      title: "Get dataset",
+      description: "Fetch the records of the most recent dataset with the given name.",
+      inputSchema: { name: z.string().min(1) },
+    },
     async ({ name }) => {
       try {
         const ds = repos.datasets.latest(name);
-        return ds ? text({ name, createdAt: ds.createdAt, records: ds.records }) : fail({ code: "E_STORAGE", message: `No dataset named ${name}` });
+        return ds
+          ? text({ name, createdAt: ds.createdAt, records: ds.records })
+          : fail({ code: "E_STORAGE", message: `No dataset named ${name}` });
       } catch (e) {
         return fail(e);
       }
     },
+  );
+
+  // ---- resources (roadmap_v2 R14) ----
+  server.registerResource(
+    "scenarios",
+    "scenarios://",
+    { title: "Scenarios", description: "All stored scenarios (metadata + link to each)." },
+    async (uri) => ({
+      contents: [
+        {
+          uri: uri.href,
+          mimeType: "application/json",
+          text: JSON.stringify(
+            repos.scenarios.list().map((s) => ({ uri: `scenarios://${s.id}`, id: s.id, name: s.name, tags: s.tags, updatedAt: s.updatedAt })),
+            null,
+            2,
+          ),
+        },
+      ],
+    }),
+  );
+
+  server.registerResource(
+    "scenario",
+    new ResourceTemplate("scenarios://{id}", {
+      list: async () => ({
+        resources: repos.scenarios.list().map((s) => ({ uri: `scenarios://${s.id}`, name: s.name, mimeType: "application/json", title: s.name })),
+      }),
+    }),
+    { title: "Scenario", description: "A stored scenario (full DSL JSON) by id." },
+    async (uri, { id }) => {
+      const scenario = repos.scenarios.get(String(id));
+      if (!scenario) throw new AppError("E_STORAGE", `Scenario not found: ${id}`);
+      return {
+        contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(scenario, null, 2) }],
+      };
+    },
+  );
+
+  server.registerResource(
+    "dataset",
+    new ResourceTemplate("datasets://{name}", {
+      list: async () => ({
+        resources: repos.datasets
+          .list()
+          .filter((d, i, all) => all.findIndex((x) => x.name === d.name) === i) // unique names
+          .map((d) => ({ uri: `datasets://${d.name}`, name: d.name, mimeType: "application/json", title: d.name })),
+      }),
+    }),
+    { title: "Dataset", description: "Records of the most recent dataset with the given name." },
+    async (uri, { name }) => {
+      const ds = repos.datasets.latest(String(name));
+      if (!ds) throw new AppError("E_STORAGE", `No dataset named ${name}`);
+      return {
+        contents: [
+          { uri: uri.href, mimeType: "application/json", text: JSON.stringify({ name: ds.name, createdAt: ds.createdAt, runId: ds.runId, records: ds.records }, null, 2) },
+        ],
+      };
+    },
+  );
+
+  // ---- prompts (roadmap_v2 R14) ----
+  server.registerPrompt(
+    "run-scenario",
+    {
+      title: "Run scenario",
+      description: "Guided flow: review the scenario, dry-run first, then a real run, and read the extracted datasets.",
+      argsSchema: {
+        id: z.string().describe("Scenario id to run"),
+        dryRun: z
+          .enum(["true", "false"])
+          .optional()
+          .describe("Start with a dry run (default true) to validate before touching the extranet"),
+      },
+    },
+    ({ id, dryRun }) => ({
+      messages: [
+        {
+          role: "user" as const,
+          content: {
+            type: "text" as const,
+            text: [
+              `Run the scenario "${id}" against the extranet.`,
+              "",
+              "1. Call scenario_get to review its steps and values; adjust values with scenario_save if needed.",
+              `2. Start with a ${dryRun === "false" ? "real run" : "dry run (dryRun: true)"}: call scenario_run${dryRun === "false" ? " with dryRun omitted" : " with dryRun: true"} — pass params overrides the user supplied.`,
+              "3. Report the run summary; on failure read run_events for the failing stepId and suggest a fix.",
+              "4. When the dry run is clean (or the user confirms), run for real and then read dataset_list / dataset_get for anything the scenario extracted.",
+              "5. If a run fails with E_RUN_CONFLICT or the session is logged out, tell the user — do not retry blindly.",
+            ].join("\n"),
+          },
+        },
+      ],
+    }),
   );
 
   return server;

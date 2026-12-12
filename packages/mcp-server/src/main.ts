@@ -20,6 +20,7 @@ async function main() {
   };
   const provider = new CdpBrowserProvider(config, log);
   const runManager = new RunManager({ ...repos, runLock: new RunLock(db), provider, config, log });
+  runManager.maintain(); // retention: purge old runs + prune screenshots (roadmap_v2 R5)
 
   const server = buildServer({ provider, log, config, db, repos, runManager });
 

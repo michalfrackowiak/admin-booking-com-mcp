@@ -76,6 +76,7 @@ describe("MCP protocol surface", () => {
       "run_control",
       "run_events",
       "run_status",
+      "run_wait",
       "scenario_delete",
       "scenario_get",
       "scenario_list",
@@ -133,5 +134,54 @@ describe("MCP protocol surface", () => {
     const got = await client.callTool({ name: "dataset_get", arguments: { name: "res" } });
     const payload = JSON.parse((got.content as Array<{ text: string }>)[0]!.text);
     expect(payload.records).toEqual([{ a: 1 }]);
+  });
+
+  // Roadmap_v2 R7: async runs — scenario_run with wait:false returns {runId}
+  // immediately; run_wait blocks until a terminal status (or timeout).
+  it("scenario_run with wait:false starts asynchronously; run_wait follows it", async () => {
+    await client.callTool({
+      name: "scenario_save",
+      arguments: { scenario: { id: "async-run", name: "Async", steps: [{ type: "log", message: "hi" }] } },
+    });
+    const start = await client.callTool({ name: "scenario_run", arguments: { id: "async-run", wait: false } });
+    const started = JSON.parse((start.content as Array<{ text: string }>)[0]!.text);
+    expect(started).toMatchObject({ runId: expect.any(String), started: true });
+
+    const wait = await client.callTool({ name: "run_wait", arguments: { runId: started.runId, timeoutMs: 5000 } });
+    expect(JSON.parse((wait.content as Array<{ text: string }>)[0]!.text)).toMatchObject({
+      runId: started.runId,
+      status: "ok",
+      timedOut: false,
+    });
+  });
+
+  // Roadmap_v2 R14: scenarios and datasets are readable as MCP resources.
+  it("serves scenarios:// and datasets:// resources", async () => {
+    await client.callTool({
+      name: "scenario_save",
+      arguments: { scenario: { id: "res-scenario", name: "Resourced", steps: [{ type: "log", message: "hi" }] } },
+    });
+    deps.repos.datasets.append("res", [{ a: 1 }]);
+
+    const list = await client.readResource({ uri: "scenarios://" });
+    const scenarios = JSON.parse((list.contents[0]!.text as string));
+    expect(scenarios).toEqual([expect.objectContaining({ id: "res-scenario", name: "Resourced", uri: "scenarios://res-scenario" })]);
+
+    const one = await client.readResource({ uri: "scenarios://res-scenario" });
+    expect(JSON.parse(one.contents[0]!.text as string)).toMatchObject({ id: "res-scenario", name: "Resourced" });
+
+    const ds = await client.readResource({ uri: "datasets://res" });
+    expect(JSON.parse(ds.contents[0]!.text as string)).toMatchObject({ name: "res", records: [{ a: 1 }] });
+
+    // missing resources surface a structured error
+    await expect(client.readResource({ uri: "scenarios://nope" })).rejects.toThrow(/not found/i);
+  });
+
+  it("offers the run-scenario prompt with guided steps", async () => {
+    const prompt = await client.getPrompt({ name: "run-scenario", arguments: { id: "guided" } });
+    const msg = prompt.messages[0]!;
+    expect(msg.role).toBe("user");
+    expect((msg.content as { type: string; text: string }).text).toContain("guided");
+    expect((msg.content as { type: string; text: string }).text).toContain("dry run");
   });
 });

@@ -72,16 +72,16 @@ unmodified; retry and run-lock unit tests pass; no schema changes break v1 scena
 
 ### Phase V2-2 — Session watchdog & async runs (backend) — P1
 
-- **Session watchdog (R8)**
-  - [ ] Re-check session state every 10 steps and before mutating steps
-  - [ ] `logged_out` / `challenge` mid-run → pause run, emit `E_SESSION_LOGGED_OUT` event
-  - [ ] Resume continues after the user logs back in
-- **Async runs (R7)**
-  - [ ] `scenario_run` gains `wait: true` default; `wait: false` returns `{runId}` immediately
-  - [ ] New `run_wait` tool (poll until terminal status or timeout)
-- **MCP resources & prompts (R14)**
-  - [ ] Resource `scenarios://` (list), `scenarios://{id}`, `datasets://{name}`
-  - [ ] Prompt `run-scenario` (guided params/dry-run flow)
+- **Session watchdog (R8)** — done
+  - [x] Re-check session state every 10 steps and before mutating steps
+  - [x] `logged_out` / `challenge` mid-run → pause run, emit `E_SESSION_LOGGED_OUT` event
+  - [x] Resume continues after the user logs back in
+- **Async runs (R7)** — done
+  - [x] `scenario_run` gains `wait: true` default; `wait: false` returns `{runId}` immediately
+  - [x] New `run_wait` tool (poll until terminal status or timeout)
+- **MCP resources & prompts (R14)** — done
+  - [x] Resource `scenarios://` (list), `scenarios://{id}`, `datasets://{name}`
+  - [x] Prompt `run-scenario` (guided params/dry-run flow)
 
 **Acceptance:** an MCP client can start a run without blocking, wait on it, and
 read datasets as resources; a simulated logout pauses the run with a clear event.

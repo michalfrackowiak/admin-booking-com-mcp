@@ -18,6 +18,7 @@ async function main() {
   const repos = { scenarios: new ScenarioRepo(db), runs: new RunRepo(db), datasets: new DatasetRepo(db) };
   const provider = new CdpBrowserProvider(config, log);
   const runManager = new RunManager({ ...repos, runLock: new RunLock(db), provider, config, log });
+  runManager.maintain(); // retention: purge old runs + prune screenshots (roadmap_v2 R5)
 
   const server = createAdminServer({ provider, config, log, db, repos, runManager });
   server.listen(port, "127.0.0.1", () => {

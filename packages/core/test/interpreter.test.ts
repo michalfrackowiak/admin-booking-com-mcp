@@ -313,6 +313,68 @@ describe("Interpreter — run controller", () => {
   });
 });
 
+describe("Interpreter — session watchdog", () => {
+  // Roadmap_v2 R8: probe before mutating steps; logged_out pauses the run.
+  it("pauses with E_SESSION_LOGGED_OUT before a mutating step; resume continues", async () => {
+    const ex = fakeExecutor();
+    const controller = new RunController();
+    const { ctx, events } = makeCtx({ controller });
+    let state: "ok" | "logged_out" = "logged_out";
+    ctx.sessionProbe = async () => state;
+    const run = new Interpreter(ex).runScenario(
+      { steps: [{ type: "click", locator: "#x" }, { type: "log", message: "after" }], values: {} },
+      ctx,
+    );
+    await new Promise((r) => setTimeout(r, 30)); // let it hit the watchdog
+    expect(controller.isPaused).toBe(true);
+    expect(events.some((e) => (e.data as { code?: string } | undefined)?.code === "E_SESSION_LOGGED_OUT")).toBe(true);
+    state = "ok"; // the user logged back in
+    controller.resume();
+    await run;
+    expect(ex.calls).toEqual(["click"]);
+    expect(events.at(-1)).toMatchObject({ kind: "run_end", status: "ok" });
+  });
+
+  it("emits E_SESSION_CHALLENGE when a challenge appears", async () => {
+    const ex = fakeExecutor();
+    const controller = new RunController();
+    const { ctx, events } = makeCtx({ controller });
+    ctx.sessionProbe = async () => "challenge";
+    const run = new Interpreter(ex).runScenario({ steps: [{ type: "click", locator: "#x" }], values: {} }, ctx);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(controller.isPaused).toBe(true);
+    expect(events.some((e) => (e.data as { code?: string } | undefined)?.code === "E_SESSION_CHALLENGE")).toBe(true);
+    controller.resume();
+    await run;
+  });
+
+  it("probes at least every 10 steps even without mutating steps", async () => {
+    const ex = fakeExecutor();
+    const { ctx } = makeCtx();
+    let probes = 0;
+    ctx.sessionProbe = async () => {
+      probes++;
+      return "ok";
+    };
+    const steps = Array.from({ length: 12 }, (_v, i) => ({ type: "log" as const, message: `s${i}` }));
+    await new Interpreter(ex).runScenario({ steps, values: {} }, ctx);
+    expect(probes).toBe(1); // exactly before the 11th step
+  });
+
+  it("keeps running when the probe throws (browser detached)", async () => {
+    const ex = fakeExecutor();
+    const { ctx } = makeCtx();
+    ctx.sessionProbe = async () => {
+      throw new Error("not attached");
+    };
+    await new Interpreter(ex).runScenario(
+      { steps: [{ type: "click", locator: "#x" }, { type: "log", message: "done" }], values: {} },
+      ctx,
+    );
+    expect(ex.calls).toEqual(["click"]);
+  });
+});
+
 describe("Interpreter — conditionals", () => {
   it("if/else picks the branch by condition", async () => {
     const ex = fakeExecutor();

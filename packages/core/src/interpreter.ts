@@ -39,7 +39,12 @@ export interface RunContext {
   stepDelayMs?: number;
   /** Wired by the caller to persist + write an export (returns the file path). */
   exportDataset?: (name: string, format: "json" | "csv" | "xlsx", records: Record<string, unknown>[]) => Promise<string>;
+  /** Wired by the caller for the session watchdog (roadmap_v2 R8). */
+  sessionProbe?: () => Promise<SessionHealth>;
 }
+
+/** Session health for the mid-run watchdog (roadmap_v2 R8). */
+export type SessionHealth = "ok" | "logged_out" | "challenge";
 
 class BreakSignal {}
 class ContinueSignal {}
@@ -75,12 +80,18 @@ const MUTATING_TYPES = new Set(["click", "fill", "select", "check", "press"]);
 const MAX_RETRIES = 3;
 const RETRY_BACKOFF_MS = 500;
 
+/** Session watchdog cadence (roadmap_v2 R8): probe at least every 10 steps. */
+const SESSION_CHECK_INTERVAL = 10;
+
 /**
  * The scenario interpreter: linear steps, values/templating, conditionals
  * (if/else, `when` guards) and loops (forEach over locators or value lists,
  * break/continue, nested), plus scenario calls.
  */
 export class Interpreter {
+  /** Steps since the last session probe (shared across nested runSteps). */
+  private stepsSinceProbe = 0;
+
   constructor(private readonly executor: StepExecutor) {}
 
   async runScenario(scenario: { steps: AnyStep[]; values: Record<string, unknown> }, ctx: RunContext): Promise<void> {
@@ -112,8 +123,42 @@ export class Interpreter {
           stepId: step.id,
         });
       }
+      await this.watchSession(step, ctx);
       await this.runStep(step, ctx);
     }
+  }
+
+  /**
+   * Session watchdog (roadmap_v2 R8): re-check the login session before every
+   * mutating step and every 10th step. logged_out / challenge pauses the run
+   * with a clear event; resume continues after the user logs back in.
+   */
+  private async watchSession(step: AnyStep, ctx: RunContext): Promise<void> {
+    if (!ctx.sessionProbe) return;
+    const due = MUTATING_TYPES.has(step.type) || this.stepsSinceProbe >= SESSION_CHECK_INTERVAL;
+    if (!due) {
+      this.stepsSinceProbe++;
+      return;
+    }
+    this.stepsSinceProbe = 0;
+    let state: SessionHealth;
+    try {
+      state = await ctx.sessionProbe();
+    } catch {
+      return; // probe unavailable (e.g. browser detached) — don't block the run
+    }
+    if (state === "ok") return;
+    const code = state === "challenge" ? "E_SESSION_CHALLENGE" : "E_SESSION_LOGGED_OUT";
+    ctx.emit({
+      kind: "log",
+      level: "warn",
+      stepId: step.id,
+      stepType: step.type,
+      message: `session ${state}: run paused — log back in, then resume the run`,
+      data: { code, session: state },
+    });
+    ctx.controller.pause();
+    await ctx.controller.checkpoint(); // blocks until resumed; throws when cancelled
   }
 
   /** Human-like pacing: base delay +-50% jitter between steps. */

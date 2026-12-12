@@ -52,17 +52,25 @@ export async function resolveAcrossFrames(
   const roots: Frame[] = [main, ...otherFrames];
   const slice = Math.max(200, Math.floor(timeoutMs / Math.max(1, candidates.length) / Math.max(1, roots.length)));
   const tried: string[] = [];
+  // Roadmap_v2 R1 frame disambiguation: prefer the frame where the candidate is
+  // unique (count === 1). A candidate that matches several elements in one frame
+  // (e.g. a widget repeated in the main frame and the content iframe) is only a
+  // fallback — the unambiguous match elsewhere wins.
+  let fallback: ResolvedLocator | null = null;
   for (const frame of roots) {
     for (const candidate of candidates) {
       const locator = resolveCandidate(frame, candidate);
       try {
         await locator.first().waitFor({ state: "attached", timeout: slice });
-        return { locator: locator.first(), base: locator, candidate };
+        const resolved: ResolvedLocator = { locator: locator.first(), base: locator, candidate };
+        if ((await locator.count()) === 1) return resolved;
+        fallback ??= resolved;
       } catch {
         tried.push(describeCandidate(candidate) + (frame === main ? "" : ` (frame ${frame.url()})`));
       }
     }
   }
+  if (fallback) return fallback;
   throw new AppError("E_LOCATOR_NOT_FOUND", "No locator candidate matched in any frame", { tried });
 }
 
@@ -163,7 +171,18 @@ export function createPlaywrightExecutor(page: Page): StepExecutor {
     },
     async wait(selector, ms, timeoutMs) {
       if (selector) {
-        await resolveAcrossFrames(page, toCandidates(selector), timeoutMs);
+        // Poll until the deadline (roadmap_v2 R1): iframes attach after the
+        // parent document, so a single frames() sample can miss them.
+        const deadline = Date.now() + timeoutMs;
+        for (;;) {
+          try {
+            await resolveAcrossFrames(page, toCandidates(selector), Math.min(1000, Math.max(200, deadline - Date.now())));
+            return;
+          } catch (e) {
+            if (Date.now() >= deadline) throw e;
+            await page.waitForTimeout(100);
+          }
+        }
       } else {
         await page.waitForTimeout(ms ?? 0);
       }

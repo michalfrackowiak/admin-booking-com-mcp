@@ -1,16 +1,24 @@
 import { describe, expect, it, vi } from "vitest";
 import { Interpreter, type RunEvent, type RunContext } from "../src/interpreter.js";
+import { parseSteps } from "../src/scenario-schema.js";
 import type { StepExecutor } from "../src/executor.js";
 import { RunController } from "../src/controller.js";
 import type { AnyStep } from "../src/scenario-schema.js";
 import { AppError } from "../src/errors.js";
 
 /** Fake executor that records calls and can simulate element lists. */
-function fakeExecutor(opts: { failOn?: string } = {}): StepExecutor & { calls: string[] } {
+function fakeExecutor(opts: { failOn?: string; failTimes?: number } = {}): StepExecutor & { calls: string[] } {
   const calls: string[] = [];
+  const failures: Record<string, number> = {};
   const record = (name: string) => {
     calls.push(name);
-    if (opts.failOn === name) throw new AppError("E_STEP_FAILED", `simulated failure on ${name}`);
+    if (opts.failOn !== name) return;
+    failures[name] = (failures[name] ?? 0) + 1;
+    // failTimes: fail only the first N invocations (retry-then-succeed);
+    // without it the method keeps failing (retry-exhausted)
+    if (opts.failTimes === undefined || failures[name]! <= opts.failTimes) {
+      throw new AppError("E_STEP_FAILED", `simulated failure on ${name}`);
+    }
   };
   return {
     calls,
@@ -120,6 +128,16 @@ describe("Interpreter — linear steps", () => {
     expect(kinds).toEqual(["run_start", "step_start", "log", "step_end", "run_end"]);
   });
 
+  // Roadmap_v2 R3: run events always carry the effective (auto-assigned) id.
+  it("run events carry the effective (auto-assigned) step id", async () => {
+    const ex = fakeExecutor();
+    const { ctx, events } = makeCtx();
+    await new Interpreter(ex).runScenario({ steps: parseSteps([{ type: "click", locator: "#x" }]), values: {} }, ctx);
+    const starts = events.filter((e) => e.kind === "step_start");
+    expect(starts).toHaveLength(1);
+    expect(starts[0]).toMatchObject({ stepId: "s1", stepType: "click" });
+  });
+
   it("setValue writes to the runtime scope and log resolves templates", async () => {
     const ex = fakeExecutor();
     const { ctx, events } = makeCtx();
@@ -201,6 +219,40 @@ describe("Interpreter — error policies and run events", () => {
     await expect(
       new Interpreter(ex).runScenario({ steps: [{ type: "forEach", list: { itemAs: "i" }, do: [] }], values: {} }, ctx),
     ).rejects.toMatchObject({ code: "E_SCHEMA_VALIDATION" });
+  });
+
+  // Roadmap_v2 R2: onError "retry" re-runs the step, up to 3 attempts with
+  // linear backoff, and logs an attempt event per failed attempt.
+  it("retries a failing step and succeeds on a later attempt (onError=retry)", async () => {
+    const ex = fakeExecutor({ failOn: "click", failTimes: 1 }); // first attempt fails, second succeeds
+    const { ctx, events } = makeCtx();
+    await new Interpreter(ex).runScenario(
+      { steps: parseSteps([{ type: "click", locator: "#flaky", onError: "retry" }]), values: {} },
+      ctx,
+    );
+    expect(ex.calls).toEqual(["click", "click"]);
+    const retries = events.filter((e) => e.kind === "log" && e.level === "warn");
+    expect(retries).toHaveLength(1);
+    expect(retries[0]).toMatchObject({ stepId: "s1", data: { attempt: 1 } });
+    expect(retries[0]!.message).toContain("attempt 1/3");
+    expect(events.at(-1)).toMatchObject({ kind: "run_end", status: "ok" });
+  });
+
+  it("fails the step after exhausting retries", async () => {
+    const ex = fakeExecutor({ failOn: "click" }); // always fails
+    const { ctx, events } = makeCtx();
+    await expect(
+      new Interpreter(ex).runScenario(
+        { steps: parseSteps([{ type: "click", locator: "#broken", onError: "retry" }]), values: {} },
+        ctx,
+      ),
+    ).rejects.toMatchObject({ code: "E_STEP_FAILED" });
+    expect(ex.calls).toEqual(["click", "click", "click"]); // exactly 3 attempts
+    const retries = events.filter((e) => e.kind === "log" && e.level === "warn");
+    expect(retries).toHaveLength(2);
+    expect(retries[0]!.data).toMatchObject({ attempt: 1 });
+    expect(retries[1]!.data).toMatchObject({ attempt: 2 });
+    expect(events.at(-1)).toMatchObject({ kind: "run_end", status: "failed" });
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseScenario, parseSteps, locatorSchema, SCENARIO_SCHEMA_VERSION } from "../src/scenario-schema.js";
+import { parseScenario, parseSteps, locatorSchema, SCENARIO_SCHEMA_VERSION, type AnyStep } from "../src/scenario-schema.js";
 
 const validScenario = {
   id: "price-by-type",
@@ -66,5 +66,34 @@ describe("parseScenario / parseSteps", () => {
 
   it("rejects invalid scenario (missing id)", () => {
     expect(() => parseScenario({ ...validScenario, id: undefined })).toThrow();
+  });
+
+  // Roadmap_v2 R3: stable auto-ids so run events correlate to steps even after
+  // edits — top level s1, s2, …; nested containers s2.1, …; explicit ids kept.
+  it("auto-assigns stable ids (s1, nested s1.2) when absent", () => {
+    const parsed = parseScenario({
+      id: "x",
+      name: "x",
+      steps: [
+        { type: "log", message: "a" },
+        {
+          type: "forEach",
+          list: { itemAs: "i" },
+          do: [{ type: "log", message: "b" }],
+        },
+        {
+          type: "if",
+          cond: "true",
+          then: [{ type: "log", message: "t" }],
+          else: [{ type: "log", message: "e" }],
+        },
+        { type: "log", message: "c", id: "custom" },
+      ],
+    });
+    expect(parsed.steps.map((s) => s.id)).toEqual(["s1", "s2", "s3", "custom"]);
+    expect((parsed.steps[1] as { do: AnyStep[] }).do[0]!.id).toBe("s2.1");
+    // branches number independently under their parent (only one executes per run)
+    expect((parsed.steps[2] as { then: AnyStep[] }).then[0]!.id).toBe("s3.1");
+    expect((parsed.steps[2] as { else: AnyStep[] }).else[0]!.id).toBe("s3.1");
   });
 });

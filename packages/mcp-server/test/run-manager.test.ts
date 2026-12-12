@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, existsSync, rmSync } from "node:fs";
+import { mkdtempSync, existsSync, rmSync, mkdirSync, writeFileSync, utimesSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RunManager, exportFileName } from "../src/run-manager.js";
@@ -147,5 +147,48 @@ describe("exportFileName", () => {
   it("embeds a sortable timestamp", () => {
     const name = exportFileName("reservations", "xlsx", new Date("2026-12-11T22:00:00Z"));
     expect(name).toMatch(/^reservations-2026-12-11T22-00-00\.xlsx$/);
+  });
+});
+
+// Roadmap_v2 R5: one-off maintenance on server start — purge old runs and
+// prune the failure-screenshot dir to the newest maxScreenshots files.
+describe("RunManager.maintain", () => {
+  it("purges runs older than retentionDays", async () => {
+    const ex = fakeExecutor();
+    const mgr = new RunManager({ ...repos, provider: fakeProvider(ex), config: { ...fakeConfig, exportDir }, log: fakeLogger, executorFactory: () => ex });
+    const keep = mgr.run("test-run");
+    await keep;
+    const stale = repos.runs.start("test-run", {}, false);
+    db.db.prepare("UPDATE runs SET started_at = ? WHERE id = ?").run(new Date(Date.now() - 40 * 86_400_000).toISOString(), stale);
+
+    mgr.maintain();
+    expect(repos.runs.get(stale)).toBeNull();
+    expect(repos.runs.list("test-run")).toHaveLength(1);
+  });
+
+  it("prunes screenshots beyond maxScreenshots (newest kept)", () => {
+    const shots = join(exportDir, "screenshots", "run-x");
+    mkdirSync(shots, { recursive: true });
+    for (let i = 0; i < 5; i++) {
+      const f = join(shots, `${i}.png`);
+      writeFileSync(f, "png");
+      utimesSync(f, new Date(Date.now() - i * 60_000), new Date(Date.now() - i * 60_000)); // 0.png newest
+    }
+    const ex = fakeExecutor();
+    const mgr = new RunManager({ ...repos, provider: fakeProvider(ex), config: { ...fakeConfig, exportDir, maxScreenshots: 3 }, log: fakeLogger, executorFactory: () => ex });
+    mgr.maintain();
+    const left = readdirSync(shots);
+    expect(left).toHaveLength(3);
+    expect(left).toContain("0.png"); // newest kept
+    expect(left).not.toContain("4.png"); // oldest pruned
+  });
+
+  it("keeps everything when retention is 0 (keep-all)", async () => {
+    const ex = fakeExecutor();
+    const mgr = new RunManager({ ...repos, provider: fakeProvider(ex), config: { ...fakeConfig, exportDir, retentionDays: 0, maxScreenshots: 0 }, log: fakeLogger, executorFactory: () => ex });
+    const stale = repos.runs.start("test-run", {}, false);
+    db.db.prepare("UPDATE runs SET started_at = ? WHERE id = ?").run(new Date(Date.now() - 400 * 86_400_000).toISOString(), stale);
+    mgr.maintain();
+    expect(repos.runs.get(stale)).not.toBeNull();
   });
 });

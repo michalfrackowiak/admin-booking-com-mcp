@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Mock Extranet — Pricing (embedded)</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 1rem; }
+  .saved-toast { display: none; background: #d4f7d4; padding: .5rem 1rem; margin-bottom: 1rem; }
+  .saved-toast.visible { display: block; }
+  table { border-collapse: collapse; } td, th { border: 1px solid #ccc; padding: .4rem .8rem; }
+</style></head>
+<body>
+  <div class="saved-toast" data-testid="saved-toast">Prices saved successfully.</div>
+  <main>
+    <table id="rooms" data-testid="rooms-table">
+      <thead><tr><th>Room</th><th>Type</th><th>Price</th></tr></thead>
+      <tbody id="room-rows"><!-- rows rendered by script --></tbody>
+    </table>
+    <button type="button" id="save-prices" data-testid="save-prices">Save prices</button>
+  </main>
+  <script>
+    // Single-room pricing widget rendered inside a parent page's iframe. Same
+    // DOM contract as pricing.html, but with exactly one room, so a candidate
+    // matching ".price-input" or the room label is unique in this frame.
+    const rooms = [{ id: "r3", name: "Family Suite", type: "family", price: 150 }];
+
+    function render() {
+      const tbody = document.getElementById("room-rows");
+      tbody.innerHTML = "";
+      for (const room of rooms) {
+        const tr = document.createElement("tr");
+        tr.setAttribute("data-room-row", "");
+        tr.setAttribute("data-room-id", room.id);
+        tr.innerHTML =
+          '<td class="room-name">' + room.name + "</td>" +
+          '<td class="room-type">' + room.type + "</td>" +
+          '<td><input class="price-input" type="number" value="' + room.price + '" aria-label="Price for ' + room.name + '"></td>';
+        tbody.appendChild(tr);
+      }
+    }
+
+    document.getElementById("save-prices").addEventListener("click", () => {
+      for (const tr of document.querySelectorAll("[data-room-row]")) {
+        const id = tr.getAttribute("data-room-id");
+        const room = rooms.find((r) => r.id === id);
+        room.price = Number(tr.querySelector(".price-input").value);
+      }
+      render(); // full re-render: nodes are replaced, lists must be re-queried
+      const toast = document.querySelector("[data-testid=saved-toast]");
+      toast.classList.add("visible");
+      setTimeout(() => toast.classList.remove("visible"), 2500);
+    });
+
+    render();
+  </script>
+</body>
+</html>

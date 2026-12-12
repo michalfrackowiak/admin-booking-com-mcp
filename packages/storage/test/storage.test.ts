@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { Database } from "../src/database.js";
 import { ScenarioRepo } from "../src/scenario-repo.js";
 import { RunRepo } from "../src/run-repo.js";
+import { RunLock } from "../src/run-lock.js";
 import type { Scenario } from "@abm/core";
 
 let dir: string;
@@ -97,5 +98,73 @@ describe("RunRepo", () => {
     const id = runs.start("test-scenario", {}, false);
     runs.setStatus(id, "paused");
     expect(runs.get(id)!.finishedAt).toBeNull();
+  });
+
+  // Roadmap_v2 R5: runs + events older than N days are purged.
+  it("purges runs and events older than maxAgeDays", () => {
+    const runs = new RunRepo(db);
+    new ScenarioRepo(db).upsert(scenario);
+    const oldId = runs.start("test-scenario", {}, false);
+    runs.appendEvent(oldId, { ts: "t", level: "info", kind: "run_start", message: "old" });
+    const freshId = runs.start("test-scenario", {}, false);
+    // backdate the first run past the cutoff
+    db.db
+      .prepare("UPDATE runs SET started_at = ? WHERE id = ?")
+      .run(new Date(Date.now() - 40 * 86_400_000).toISOString(), oldId);
+
+    expect(runs.purgeOld(30)).toBe(1);
+    expect(runs.get(oldId)).toBeNull();
+    expect(runs.get(freshId)).not.toBeNull();
+    expect(runs.events(oldId)).toHaveLength(0); // old events purged with the run
+    expect(runs.purgeOld(0)).toBe(0); // 0 = keep all
+  });
+});
+
+describe("RunLock", () => {
+  // Roadmap_v2 R4: cross-process run lock backed by SQLite.
+  it("acquires, reports, and releases the global lock", () => {
+    const lock = new RunLock(db);
+    expect(lock.get()).toBeNull();
+    lock.acquire("run-1");
+    expect(lock.get()).toMatchObject({ runId: "run-1" });
+    lock.release("run-1");
+    expect(lock.get()).toBeNull();
+  });
+
+  it("rejects a second acquire with E_RUN_CONFLICT while held", () => {
+    const lock = new RunLock(db);
+    lock.acquire("run-1");
+    expect(() => lock.acquire("run-2")).toThrow(/Another run is active/);
+    try {
+      lock.acquire("run-2");
+    } catch (e: unknown) {
+      expect((e as { code: string }).code).toBe("E_RUN_CONFLICT");
+      expect((e as { details?: { runId?: string } }).details?.runId).toBe("run-1");
+    }
+  });
+
+  it("force takes over a live lock", () => {
+    const lock = new RunLock(db);
+    lock.acquire("run-1");
+    lock.acquire("run-2", true);
+    expect(lock.get()).toMatchObject({ runId: "run-2" });
+  });
+
+  it("replaces stale locks older than 2h (e.g. after a crash)", () => {
+    const lock = new RunLock(db);
+    db.db
+      .prepare("INSERT INTO run_locks (id, run_id, acquired_at) VALUES ('global', 'dead-run', ?)")
+      .run(new Date(Date.now() - 3 * 3_600_000).toISOString()); // 3h old
+    lock.acquire("run-new");
+    expect(lock.get()).toMatchObject({ runId: "run-new" });
+  });
+
+  it("release without runId clears any holder; with runId only clears that run", () => {
+    const lock = new RunLock(db);
+    lock.acquire("run-1");
+    lock.release("other-run");
+    expect(lock.get()).toMatchObject({ runId: "run-1" });
+    lock.release();
+    expect(lock.get()).toBeNull();
   });
 });

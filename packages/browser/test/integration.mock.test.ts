@@ -166,4 +166,40 @@ describe("integration: interpreter + playwright executor vs mock extranet", () =
     expect(await page.locator("[data-room-id=r1] .price-input").inputValue()).toBe("70"); // untouched
     await page.close();
   });
+
+  // Roadmap_v2 R1: the extranet renders content inside iframes. The fixture
+  // page repeats ambiguous decoy inputs in the main frame; the real editor is
+  // an iframe. Replay must resolve candidates in the frame where they are
+  // unique and leave the decoys untouched.
+  it("resolves candidates inside iframes and prefers the frame where they are unique", { timeout: 90_000 }, async () => {
+    if (!browser) return;
+    const page = await browser.newPage();
+    const executor = createPlaywrightExecutor(page);
+    const ctx = makeCtx();
+    ctx.scope.values = { familyPrice: "188" };
+    const framedScenario = parseScenario({
+      id: "framed-price-update",
+      name: "Update price inside an iframe",
+      steps: [
+        { type: "navigate", url: `${BASE}/framed-pricing.html` },
+        { type: "wait", selector: { kind: "testId", testId: "rooms-table" } }, // iframe content attached
+        // ambiguous in the main frame (2 decoys), unique in the iframe
+        { type: "fill", locator: [{ kind: "label", label: "Price for Family Suite" }, { kind: "css", css: ".price-input" }], value: "{{values.familyPrice}}" },
+        { type: "click", locator: [{ kind: "role", role: "button", name: "Save prices" }] },
+        { type: "wait", selector: { kind: "testId", testId: "saved-toast" } },
+        { type: "assert", kind: "text", locator: { kind: "testId", testId: "saved-toast" }, value: "saved successfully" },
+      ],
+    });
+    await new Interpreter(executor).runScenario(framedScenario, ctx);
+
+    // the price landed in the iframe's editor (and was persisted by its save)
+    const frame = page.frames().find((f) => f.url().includes("pricing-embed.html"))!;
+    expect(await frame.locator("[data-room-id=r3] .price-input").inputValue()).toBe("188");
+    // main-frame decoys untouched
+    const decoys = page.locator("section.summary .price-input");
+    expect(await decoys.count()).toBe(2);
+    expect(await decoys.nth(0).inputValue()).toBe("0");
+    expect(await decoys.nth(1).inputValue()).toBe("0");
+    await page.close();
+  });
 });

@@ -10,6 +10,17 @@ describe("loadConfig", () => {
     expect(cfg.logLevel).toBe("info");
   });
 
+  // Roadmap_v2 R5: retention defaults — 30 days of runs, newest 200 screenshots.
+  it("defaults retention to 30 days and 200 screenshots", () => {
+    const cfg = loadConfig();
+    expect(cfg.retentionDays).toBe(30);
+    expect(cfg.maxScreenshots).toBe(200);
+    expect(loadConfig({ retentionDays: 0, maxScreenshots: 0 })).toMatchObject({
+      retentionDays: 0, // 0 = keep all
+      maxScreenshots: 0,
+    });
+  });
+
   it("rejects out-of-range port", () => {
     expect(() => loadConfig({ chromeDebugPort: 80 })).toThrow(AppError);
   });

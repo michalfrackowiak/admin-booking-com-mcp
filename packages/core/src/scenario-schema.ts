@@ -147,7 +147,8 @@ export function parseSteps(steps: unknown[], idPrefix = ""): AnyStep[] {
       throw new AppError("E_SCHEMA_VALIDATION", "wait step needs ms or selector");
     }
     // stable auto-ids so run events correlate to steps even after edits (roadmap_v2 R3)
-    if (!step.id) (step as { id: string }).id = `${idPrefix}s${index + 1}`;
+    // top level: s1, s2, …; nested: s1.2, s1.2.3, …
+    if (!step.id) (step as { id: string }).id = idPrefix ? `${idPrefix}${index + 1}` : `s${index + 1}`;
     if (step.type === "group") {
       (step as { steps: unknown[] }).steps = parseSteps(step.steps ?? [], `${step.id}.`);
     } else if (step.type === "if") {

@@ -84,12 +84,14 @@ export class Recorder {
   async stop(): Promise<void> {
     this.collecting = false;
     recordersByContext.get(this.context!)?.delete(this);
-    this.context = null;
-    // finalize a pending input merge in the live page
-    await this.page
-      .keyboard
-      .press("End") // no-op key to flush; actual flush happens on change/blur in-page
-      .catch(() => undefined);
+    // Finalize a pending input merge in every live frame by blurring the active
+    // element (roadmap_v2 R10): blur fires the in-page change/blur flush, no
+    // synthetic key press needed.
+    for (const frame of this.page.frames()) {
+      await frame
+        .evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.())
+        .catch(() => undefined);
+    }
     this.context = null;
   }
 

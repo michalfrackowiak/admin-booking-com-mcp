@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Mock Extranet — Pricing (framed)</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; }
+  iframe { width: 100%; height: 420px; border: 1px solid #999; }
+  .summary td { padding: .3rem .6rem; }
+</style></head>
+<body>
+  <h1>Pricing (framed)</h1>
+  <!-- Frame-disambiguation decoys (roadmap_v2 R1): the main frame repeats the
+       extranet's price-summary widget with the SAME accessible labels as the
+       embedded editor, but with two inputs per label. A candidate matching
+       these is ambiguous here (count 2) and unique inside the iframe, so
+       replay must resolve it in the iframe, not here. These inputs are not
+       wired to any save logic. -->
+  <section class="summary" aria-label="Price summary">
+    <table>
+      <tbody>
+        <tr><td>Summary — Family Suite (min)</td>
+            <td><input class="price-input" type="number" value="0" aria-label="Price for Family Suite" readonly></td></tr>
+        <tr><td>Summary — Family Suite (max)</td>
+            <td><input class="price-input" type="number" value="0" aria-label="Price for Family Suite" readonly></td></tr>
+      </tbody>
+    </table>
+  </section>
+  <!-- The real editor lives in the iframe, like on the actual extranet. -->
+  <iframe src="pricing-embed.html" name="pricing-editor" title="Pricing editor"></iframe>
+</body>
+</html>

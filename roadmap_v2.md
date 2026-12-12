@@ -42,30 +42,30 @@ Weaknesses found in review (drives the phases below):
 
 Tasks (each with subtasks):
 
-- **Frame-aware replay (R1)**
-  - [ ] Executor resolution tries main frame first, then every other frame of the page
-  - [ ] `within: LoopElement` keeps working across frames (locator already frame-bound)
-  - [ ] Fixture page with iframe content (`framed-pricing.html`) + integration test
-  - [ ] Frame disambiguation: prefer the frame where the candidate is unique
-- **Retry policy (R2)**
-  - [ ] `onError: "retry"` → up to 3 attempts, linear backoff (500 ms × attempt)
-  - [ ] Retry events in the run log (`attempt: n`); failure after last attempt fails the step
-  - [ ] Tests for retry-then-succeed and retry-exhausted
-- **Step identity (R3)**
-  - [ ] Auto-assign stable ids at parse time (`s1`, nested `s1.2`) when absent
-  - [ ] Run events always carry the effective step id
-- **Cross-process run lock (R4)**
-  - [ ] `run_locks` table + `RunLock.acquire/release` in `packages/storage`
-  - [ ] Stale locks (>2 h) reported and overridable via `force` option
-  - [ ] RunManager acquires the lock before starting; both processes honor it
-- **Data retention (R5)**
-  - [ ] `purgeOldData(db, {maxAgeDays})`: runs + events older than N days (default 30)
-  - [ ] Screenshot dir pruning (keep newest 200) on server start
-  - [ ] Config keys `retentionDays`, `maxScreenshots` (0 = keep all)
-- **Misc fixes (R6, R10)**
-  - [ ] Create `dbPath` parent directory in `Database` constructor
-  - [ ] Recorder `stop()` flushes pending input via `blur` evaluation instead of a key press
-  - [ ] Fixed 2000 ms text timeout in `PlaywrightLoopElement` → configurable via step timeout
+- **Frame-aware replay (R1)** — done
+  - [x] Executor resolution tries main frame first, then every other frame of the page
+  - [x] `within: LoopElement` keeps working across frames (locator already frame-bound)
+  - [x] Fixture page with iframe content (`framed-pricing.html`) + integration test
+  - [x] Frame disambiguation: prefer the frame where the candidate is unique
+- **Retry policy (R2)** — done
+  - [x] `onError: "retry"` → up to 3 attempts, linear backoff (500 ms × attempt)
+  - [x] Retry events in the run log (`attempt: n`); failure after last attempt fails the step
+  - [x] Tests for retry-then-succeed and retry-exhausted
+- **Step identity (R3)** — done
+  - [x] Auto-assign stable ids at parse time (`s1`, nested `s1.2`) when absent
+  - [x] Run events always carry the effective step id
+- **Cross-process run lock (R4)** — done
+  - [x] `run_locks` table + `RunLock.acquire/release` in `packages/storage`
+  - [x] Stale locks (>2 h) reported and overridable via `force` option
+  - [x] RunManager acquires the lock before starting; both processes honor it
+- **Data retention (R5)** — done
+  - [x] `purgeOldData(db, {maxAgeDays})`: runs + events older than N days (default 30)
+  - [x] Screenshot dir pruning (keep newest 200) on server start
+  - [x] Config keys `retentionDays`, `maxScreenshots` (0 = keep all)
+- **Misc fixes (R6, R10)** — done
+  - [x] Create `dbPath` parent directory in `Database` constructor
+  - [x] Recorder `stop()` flushes pending input via `blur` evaluation instead of a key press
+  - [x] Fixed 2000 ms text timeout in `PlaywrightLoopElement` → configurable via step timeout
 
 **Acceptance:** integration test records a flow inside an iframe and replays it
 unmodified; retry and run-lock unit tests pass; no schema changes break v1 scenarios.

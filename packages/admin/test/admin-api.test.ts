@@ -176,4 +176,55 @@ describe("admin REST API", () => {
     const res = await api("/api/datasets");
     expect(res.body.datasets[0]).toMatchObject({ name: "res", count: 1 });
   });
+
+  // Roadmap_v2 V2-3: run history, screenshots and dataset downloads.
+  it("lists run history with duration", async () => {
+    await api("/api/scenarios/h1", "PUT", { scenario: { id: "h1", name: "Hist", steps: [{ type: "log", message: "x" }] } });
+    const start = await api("/api/run", "POST", { scenarioId: "h1", dryRun: true });
+    for (let i = 0; i < 50; i++) {
+      const s = await api("/api/runs/" + start.body.runId);
+      if (s.body.status === "ok") break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    const list = await api("/api/runs");
+    expect(list.status).toBe(200);
+    const run = list.body.runs.find((r: { id: string }) => r.id === start.body.runId);
+    expect(run).toMatchObject({ scenarioId: "h1", status: "ok", durationMs: expect.any(Number) });
+    const filtered = await api("/api/runs?scenarioId=h1");
+    expect(filtered.body.runs.every((r: { scenarioId: string }) => r.scenarioId === "h1")).toBe(true);
+  });
+
+  it("lists and serves failure screenshots (path-traversal safe)", async () => {
+    const { mkdirSync, writeFileSync } = await import("node:fs");
+    const runId = "run-shots";
+    const shotDir = join(dir, "exports", "screenshots", runId);
+    mkdirSync(shotDir, { recursive: true });
+    writeFileSync(join(shotDir, "1-click.png"), Buffer.from([137, 80, 78, 71]));
+    writeFileSync(join(shotDir, "notes.txt"), "ignored");
+
+    const list = await api(`/api/runs/${runId}/screenshots`);
+    expect(list.body.screenshots).toEqual(["1-click.png"]);
+
+    const img = await fetch(`${baseUrl}/api/screenshots/${runId}/1-click.png`);
+    expect(img.headers.get("content-type")).toBe("image/png");
+    expect(new Uint8Array(await img.arrayBuffer())[0]).toBe(137);
+
+    // traversal rejected
+    const bad = await fetch(`${baseUrl}/api/screenshots/${runId}/..%2F..%2Fsecret.png`);
+    expect([400, 404]).toContain(bad.status);
+
+    expect((await api(`/api/runs/none/screenshots`)).body.screenshots).toEqual([]);
+  });
+
+  it("downloads datasets as csv and xlsx attachments", async () => {
+    repos.datasets.append("res", [{ a: 1, b: "x" }]);
+    for (const [format, mime] of [["csv", "text/csv"], ["xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"]] as const) {
+      const res = await fetch(`${baseUrl}/api/datasets/res/download?format=${format}`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")?.startsWith(mime)).toBe(true);
+      expect(res.headers.get("content-disposition")).toContain("attachment");
+      expect((await res.arrayBuffer()).byteLength).toBeGreaterThan(0);
+    }
+    expect((await api("/api/datasets/none/download?format=csv")).status).toBe(404);
+  });
 });

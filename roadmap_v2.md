@@ -88,19 +88,19 @@ read datasets as resources; a simulated logout pauses the run with a clear event
 
 ### Phase V2-3 — Admin UI as a real editor — P1
 
-- **Step editor (R9)**
-  - [ ] Step list view (type icon, label, guard, error policy) with reorder ↑↓, duplicate, delete
-  - [ ] Add-step menu (action/assert/control-flow); group selected steps; ungroup
-  - [ ] Per-step form editing for common fields; advanced fields stay in JSON mode
-  - [ ] Live validation errors from `parseScenario` surfaced per step
-- **Values editor**
-  - [ ] Form-based values editing (key/value rows, nested objects via JSON-on-demand)
-- **Runs & datasets views**
-  - [ ] Run history list (status, scenario, duration) + detail (events, screenshots)
-  - [ ] Dataset table rendering + CSV/XLSX download buttons (both formats)
-- **Recorder UX (R10)**
-  - [ ] Recording indicator; draft lands in editor pre-filled with id/name/timestamp
-  - [ ] "Record additional steps onto scenario" (append mode)
+- **Step editor (R9)** — done
+  - [x] Step list view (type icon, label, guard, error policy) with reorder ↑↓, duplicate, delete
+  - [x] Add-step menu (action/assert/control-flow); group selected steps; ungroup
+  - [x] Per-step form editing for common fields; advanced fields stay in JSON mode
+  - [x] Live validation errors from `parseScenario` surfaced per step
+- **Values editor** — done
+  - [x] Form-based values editing (key/value rows, nested objects via JSON-on-demand)
+- **Runs & datasets views** — done
+  - [x] Run history list (status, scenario, duration) + detail (events, screenshots)
+  - [x] Dataset table rendering + CSV/XLSX download buttons (both formats)
+- **Recorder UX (R10)** — done
+  - [x] Recording indicator; draft lands in editor pre-filled with id/name/timestamp
+  - [x] "Record additional steps onto scenario" (append mode)
 
 **Acceptance:** a non-developer can record, restructure (reorder/group), parametrize
 and run a scenario without touching raw JSON.

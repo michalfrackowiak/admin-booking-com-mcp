@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { join, normalize } from "node:path";
+import { basename, join, normalize } from "node:path";
 import { AppError, parseScenario, toAppError, type Config, type Logger } from "@abm/core";
 import type { CdpBrowserProvider } from "@abm/browser";
 import { Recorder, type DraftStep } from "@abm/recorder";
@@ -84,10 +84,50 @@ export function createApi(deps: AdminDeps): (req: IncomingMessage, res: ServerRe
         for (let i = 0; i < 50 && !runManager.lastRunId; i++) await new Promise((r) => setTimeout(r, 10));
         return json(202, { runId: runManager.lastRunId });
       }
+      // run history (roadmap_v2 V2-3): newest first, optional scenario filter
+      if (parts[1] === "runs" && !parts[2] && method === "GET") {
+        const scenarioId = url.searchParams.get("scenarioId") ?? undefined;
+        const runs = repos.runs.list(scenarioId).slice(0, 100);
+        return json(200, {
+          runs: runs.map((r) => ({
+            id: r.id,
+            scenarioId: r.scenarioId,
+            status: r.status,
+            dryRun: r.dryRun,
+            error: r.error,
+            startedAt: r.startedAt,
+            finishedAt: r.finishedAt,
+            durationMs: r.finishedAt ? new Date(r.finishedAt).getTime() - new Date(r.startedAt).getTime() : null,
+          })),
+        });
+      }
+      // failure screenshots of a run (roadmap_v2 V2-3)
+      if (parts[1] === "runs" && parts[2] && parts[3] === "screenshots" && method === "GET") {
+        const dir = join(deps.config.exportDir, "screenshots", parts[2]);
+        try {
+          const files = (await readdir(dir)).filter((f) => f.endsWith(".png")).sort();
+          return json(200, { runId: parts[2], screenshots: files });
+        } catch {
+          return json(200, { runId: parts[2], screenshots: [] });
+        }
+      }
       if (parts[1] === "runs" && parts[2] && method === "GET") {
         const status = runManager.status(parts[2]);
         if (!status) return json(404, { code: "E_STORAGE", message: "Run not found" });
         return json(200, { ...status, events: runManager.events(parts[2], 500) });
+      }
+      // screenshot file serving (path-traversal safe: basename only)
+      if (parts[1] === "screenshots" && parts[2] && parts[3] && method === "GET") {
+        const runId = parts[2];
+        const file = basename(parts[3]);
+        if (file !== parts[3] || !file.endsWith(".png")) return json(400, { code: "E_SCHEMA_VALIDATION", message: "Bad screenshot path" });
+        try {
+          const image = await readFile(join(deps.config.exportDir, "screenshots", runId, file));
+          res.writeHead(200, { "content-type": "image/png" });
+          return void res.end(image);
+        } catch {
+          return json(404, { code: "E_STORAGE", message: "Screenshot not found" });
+        }
       }
       if (parts[1] === "run" && parts[2] === "control" && method === "POST") {
         if (body.action === "pause") runManager.pause();
@@ -140,6 +180,28 @@ export function createApi(deps: AdminDeps): (req: IncomingMessage, res: ServerRe
         const path = await exportRecords(ds.records, format, join(deps.config.exportDir, exportFileName(parts[2], format)));
         deps.repos.datasets.append(parts[2], ds.records, ds.runId);
         return json(200, { exported: path, format, records: ds.records.length });
+      }
+      // browser download of a dataset in both table formats (roadmap_v2 V2-3)
+      if (parts[1] === "datasets" && parts[2] && parts[3] === "download" && method === "GET") {
+        const ds = deps.repos.datasets.latest(parts[2]);
+        if (!ds) return json(404, { code: "E_STORAGE", message: `No dataset ${parts[2]}` });
+        const format = (url.searchParams.get("format") ?? "xlsx") as "json" | "csv" | "xlsx";
+        if (!(["xlsx", "csv", "json"] as const).includes(format)) {
+          return json(400, { code: "E_SCHEMA_VALIDATION", message: "format must be xlsx|csv|json" });
+        }
+        const { exportRecords } = await import("@abm/exporters");
+        const { exportFileName } = await import("@abm/mcp-server");
+        const path = await exportRecords(ds.records, format, join(deps.config.exportDir, exportFileName(parts[2], format)));
+        const mime = format === "xlsx"
+          ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          : format === "csv"
+            ? "text/csv; charset=utf-8"
+            : "application/json";
+        res.writeHead(200, {
+          "content-type": mime,
+          "content-disposition": `attachment; filename="${basename(path)}"`,
+        });
+        return void res.end(await readFile(path));
       }
 
       // ---- session status ----

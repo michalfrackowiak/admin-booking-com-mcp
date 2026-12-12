@@ -11,6 +11,8 @@
   header h1 { font-size: 1.05rem; margin: 0; font-weight: 600; }
   .badge { font-size: .8rem; padding: .2rem .6rem; border-radius: 99px; background: #2a3140; }
   .badge.ok { background: #1e4d2b; } .badge.bad { background: #5d2a2a; }
+  .rec { background: #7a1f1f; color: #ffdada; animation: pulse 1.2s infinite; font-weight: 700; }
+  @keyframes pulse { 50% { opacity: .55; } }
   main { display: grid; grid-template-columns: 340px 1fr; gap: 1rem; padding: 1rem 1.5rem; }
   section { background: #1c2129; border-radius: 10px; padding: 1rem; min-width: 0; }
   h2 { font-size: .9rem; margin: 0 0 .7rem; color: #9fb0c3; text-transform: uppercase; letter-spacing: .05em; }
@@ -20,24 +22,65 @@
   button { background: #2f6df6; border: 0; color: white; padding: .45rem .9rem; border-radius: 7px; cursor: pointer; font-size: .85rem; }
   button:hover { filter: brightness(1.1); }
   button.danger { background: #a83232; } button.ghost { background: #2a3140; }
+  button.mini { padding: .15rem .45rem; font-size: .75rem; }
   button:disabled { opacity: .5; cursor: default; }
   textarea { width: 100%; box-sizing: border-box; min-height: 340px; background: #10131a; color: #cfe3ff;
              border: 1px solid #2a3140; border-radius: 8px; font-family: ui-monospace, monospace; font-size: .8rem; padding: .6rem; }
   .row { display: flex; gap: .5rem; margin-top: .6rem; flex-wrap: wrap; align-items: center; }
+  label.check { font-size: .85rem; display: flex; gap: .4rem; align-items: center; }
+  input[type=text], input[type=number], select { background: #10131a; color: #dde3ea; border: 1px solid #2a3140; border-radius: 7px; padding: .4rem; }
+  input[type=text] { width: 130px; }
+  input.wide { width: 320px; }
+  /* tabs */
+  .tabs { display: flex; gap: .4rem; margin-bottom: .8rem; }
+  .tabs button { background: #2a3140; }
+  .tabs button.active { background: #2f6df6; }
+  /* step list */
+  .step { border: 1px solid #262d3a; border-radius: 8px; margin-bottom: .4rem; background: #171b22; }
+  .step.err { border-color: #a83232; }
+  .step .head { display: flex; gap: .5rem; align-items: center; padding: .4rem .6rem; cursor: pointer; }
+  .step .head:hover { background: #20252e; }
+  .step .icon { width: 1.4rem; text-align: center; }
+  .step .sid { color: #8fa3b8; font-family: ui-monospace, monospace; font-size: .75rem; }
+  .step .tag { font-size: .7rem; padding: .1rem .45rem; border-radius: 99px; background: #2a3140; color: #b9c6d6; }
+  .step .tag.warn { background: #4d3a12; color: #ffd479; }
+  .step .tag.stop { background: #4d2222; color: #ff9c9c; }
+  .step .ops { margin-left: auto; display: flex; gap: .25rem; }
+  .step .form { padding: .5rem .8rem .7rem; border-top: 1px solid #262d3a; display: grid; grid-template-columns: auto 1fr; gap: .4rem .7rem; align-items: center; font-size: .85rem; }
+  .step .form .full { grid-column: 1 / -1; }
+  .step .kids { margin-left: 1.6rem; }
+  .issue { color: #ff9c9c; font-size: .75rem; }
+  .hint { color: #8fa3b8; font-size: .78rem; }
+  /* values */
+  table.vals { border-collapse: collapse; width: 100%; font-size: .85rem; }
+  table.vals td { border-bottom: 1px solid #262d3a; padding: .35rem .4rem; }
+  table.vals input { width: 100%; box-sizing: border-box; background: #10131a; color: #dde3ea; border: 1px solid #2a3140; border-radius: 6px; padding: .3rem .4rem; }
+  /* datasets */
+  table.ds { border-collapse: collapse; font-size: .78rem; max-height: 300px; }
+  table.ds th, table.ds td { border: 1px solid #2a3140; padding: .25rem .5rem; text-align: left; white-space: nowrap; }
+  table.ds th { background: #20252e; }
+  .ds-wrap { overflow: auto; max-height: 320px; margin-top: .4rem; }
+  /* runs */
+  table.runs { border-collapse: collapse; width: 100%; font-size: .85rem; }
+  table.runs td { border-bottom: 1px solid #262d3a; padding: .4rem .5rem; }
+  table.runs tr.sel { background: #262d3a; cursor: pointer; }
+  table.runs tr:hover { background: #20252e; cursor: pointer; }
+  .st-ok { color: #9fe3a1; } .st-failed { color: #ff9c9c; } .st-running { color: #ffd479; } .st-paused { color: #ffd479; } .st-cancelled { color: #b9c6d6; }
   #events { font-family: ui-monospace, monospace; font-size: .75rem; max-height: 300px; overflow: auto; background: #10131a; border-radius: 8px; padding: .6rem; }
   #events .err { color: #ff9c9c; } #events .dry { color: #ffd479; } #events .info { color: #9fe3a1; }
-  label.check { font-size: .85rem; display: flex; gap: .4rem; align-items: center; }
-  input[type=text] { background: #10131a; color: #dde3ea; border: 1px solid #2a3140; border-radius: 7px; padding: .4rem; width: 120px; }
-  #dataset pre { font-size: .75rem; overflow: auto; max-height: 260px; }
+  .shots { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+  .shots img { width: 220px; border-radius: 6px; border: 1px solid #2a3140; }
+  .hidden { display: none !important; }
 </style>
 </head>
 <body>
 <header>
   <h1>Booking Extranet Automation</h1>
   <span id="sessionBadge" class="badge">…</span>
+  <span id="recBadge" class="badge rec hidden">● REC</span>
   <span id="runBadge" class="badge" style="display:none"></span>
   <button id="loginBtn" class="ghost">Open login</button>
-  <button id="recordBtn" class="ghost">Record</button>
+  <button id="recordBtn" class="ghost">● Record</button>
 </header>
 <main>
   <section>
@@ -50,38 +93,123 @@
     </div>
     <h2 style="margin-top:1rem">Datasets</h2>
     <ul id="datasetList" class="plain"></ul>
-    <div id="dataset" class="plain"><pre></pre></div>
+    <div id="dataset" class="plain"></div>
   </section>
   <section>
-    <h2>Editor <span id="editName" style="color:#dde3ea"></span></h2>
-    <textarea id="editor" spellcheck="false" placeholder="Select or create a scenario…"></textarea>
-    <div class="row">
-      <label class="check"><input type="checkbox" id="dryRun" checked> dry-run</label>
-      <input type="text" id="paramName" placeholder="param name">
-      <input type="text" id="paramValue" placeholder="param value">
-      <button id="saveBtn">Save</button>
-      <button id="runBtn" disabled>Run</button>
-      <button id="pauseBtn" class="ghost" disabled>Pause</button>
-      <button id="resumeBtn" class="ghost" disabled>Resume</button>
-      <button id="cancelBtn" class="danger" disabled>Cancel</button>
+    <div class="tabs">
+      <button id="tabEditor" class="active">Editor</button>
+      <button id="tabRuns">Runs</button>
     </div>
-    <h2 style="margin-top:1rem">Run log</h2>
-    <div id="events"></div>
+
+    <!-- ===== editor ===== -->
+    <div id="editorPane">
+      <h2>Editor <span id="editName" style="color:#dde3ea"></span></h2>
+      <div class="tabs">
+        <button id="subSteps" class="active">Steps</button>
+        <button id="subValues">Values</button>
+        <button id="subJson">JSON</button>
+      </div>
+
+      <div id="stepsPane">
+        <div id="stepList"></div>
+        <div class="row">
+          <select id="addStepSel">
+            <option value="">Add step…</option>
+            <optgroup label="Actions">
+              <option value="navigate">navigate</option>
+              <option value="click">click</option>
+              <option value="fill">fill</option>
+              <option value="select">select</option>
+              <option value="check">check</option>
+              <option value="press">press</option>
+            </optgroup>
+            <optgroup label="Assertions & waits">
+              <option value="assert">assert</option>
+              <option value="wait">wait</option>
+            </optgroup>
+            <optgroup label="Data">
+              <option value="extractTable">extractTable</option>
+              <option value="export">export</option>
+            </optgroup>
+            <optgroup label="Control flow">
+              <option value="group">group</option>
+              <option value="if">if</option>
+              <option value="forEach">forEach</option>
+              <option value="setValue">setValue</option>
+              <option value="log">log</option>
+              <option value="callScenario">callScenario</option>
+              <option value="confirm">confirm</option>
+            </optgroup>
+          </select>
+          <button id="groupBtn" class="ghost" disabled title="Wrap the checked steps into a group">Group selected</button>
+          <button id="ungroupBtn" class="ghost" disabled title="Move the children of a checked group up one level">Ungroup</button>
+          <span class="hint">click a step to edit; common fields here, advanced fields in JSON</span>
+        </div>
+      </div>
+
+      <div id="valuesPane" class="hidden">
+        <table class="vals"><tbody id="valuesBody"></tbody></table>
+        <div class="row">
+          <input type="text" id="newValKey" placeholder="key">
+          <input type="text" id="newValValue" placeholder="value" class="wide">
+          <button id="addValBtn" class="ghost">Add value</button>
+          <span class="hint">objects/arrays: edit as JSON per row</span>
+        </div>
+      </div>
+
+      <div id="jsonPane" class="hidden">
+        <textarea id="editor" spellcheck="false" placeholder="Select or create a scenario…"></textarea>
+        <div class="row"><button id="applyJsonBtn" class="ghost">Apply JSON to editor</button></div>
+      </div>
+
+      <div class="row">
+        <label class="check"><input type="checkbox" id="dryRun" checked> dry-run</label>
+        <input type="text" id="paramName" placeholder="param name">
+        <input type="text" id="paramValue" placeholder="param value">
+        <button id="saveBtn" disabled>Save</button>
+        <button id="runBtn" disabled>Run</button>
+        <button id="pauseBtn" class="ghost" disabled>Pause</button>
+        <button id="resumeBtn" class="ghost" disabled>Resume</button>
+        <button id="cancelBtn" class="danger" disabled>Cancel</button>
+      </div>
+    </div>
+
+    <!-- ===== runs ===== -->
+    <div id="runsPane" class="hidden">
+      <h2>Run history</h2>
+      <table class="runs"><tbody id="runsBody"></tbody></table>
+      <div id="runDetail" class="hidden">
+        <h2 style="margin-top:1rem">Run detail <span id="runDetailTitle" style="color:#dde3ea"></span></h2>
+        <div id="runMeta" class="hint"></div>
+        <div id="events" style="margin-top:.5rem"></div>
+        <div id="shots" class="shots"></div>
+      </div>
+    </div>
   </section>
 </main>
 <script>
+"use strict";
 const $ = (id) => document.getElementById(id);
-let selected = null, currentRun = null, recording = false, pollTimer = null;
+let selected = null;          // selected scenario id
+let scenario = null;          // working copy of the scenario object (editor model)
+let dirty = false;
+let currentRun = null, pollTimer = null;
+let recording = false;
+let expandedStep = null;      // path of the step whose inline form is open
+let checkSet = new Set();     // checked step paths (for grouping)
+let activeTab = "editor", activeSub = "steps";
+const stepErrors = {};        // path -> issue message (from last save attempt)
 
 async function api(path, opts) {
   const res = await fetch(path, opts);
   const body = await res.json();
-  if (!res.ok) throw Object.assign(new Error(body.message || res.status), { code: body.code });
+  if (!res.ok) throw Object.assign(new Error(body.message || res.status), { code: body.code, details: body.details });
   return body;
 }
 
 function badge(el, text, ok) { el.textContent = text; el.className = "badge " + (ok ? "ok" : "bad"); el.style.display = "inline-block"; }
 
+/* ---------- session ---------- */
 async function refreshSession() {
   try {
     const s = await api("/api/session");
@@ -89,6 +217,7 @@ async function refreshSession() {
   } catch { badge($("sessionBadge"), "session: ?", false); }
 }
 
+/* ---------- scenario list ---------- */
 async function refreshScenarios(selectId) {
   const { scenarios } = await api("/api/scenarios");
   const ul = $("scenarioList"); ul.innerHTML = "";
@@ -104,40 +233,420 @@ async function refreshScenarios(selectId) {
 }
 
 async function openScenario(id) {
+  if (dirty && !confirm("Discard unsaved edits to the current scenario?")) return;
   selected = id;
-  const s = await api("/api/scenarios/" + encodeURIComponent(id));
-  $("editor").value = JSON.stringify(s, null, 2);
-  $("editName").textContent = "— " + s.name;
+  scenario = await api("/api/scenarios/" + encodeURIComponent(id));
+  dirty = false; expandedStep = null; checkSet.clear();
+  for (const k of Object.keys(stepErrors)) delete stepErrors[k];
+  $("editName").textContent = "— " + scenario.name;
+  renderAll();
   await refreshScenarios(id);
 }
 
-function selectedId() { return selected; }
+function renderAll() { renderSteps(); renderValues(); renderJson(); }
 
-async function refreshDatasets() {
-  const { datasets } = await api("/api/datasets");
-  const ul = $("datasetList"); ul.innerHTML = "";
-  for (const d of datasets.slice(0, 8)) {
-    const li = document.createElement("li");
-    li.style.cssText = "cursor:pointer;padding:.3rem 0;font-size:.85rem;display:flex;justify-content:space-between;gap:.5rem;align-items:center";
-    const label = document.createElement("span");
-    label.textContent = `${d.name} — ${d.count} records (${new Date(d.createdAt).toLocaleTimeString()})`;
-    const btn = document.createElement("button");
-    btn.className = "ghost"; btn.textContent = "XLSX"; btn.style.padding = ".2rem .5rem";
-    btn.onclick = async (ev) => {
-      ev.stopPropagation();
-      btn.disabled = true;
-      try {
-        const res = await api(`/api/datasets/${encodeURIComponent(d.name)}/export?format=xlsx`);
-        label.textContent = `${d.name} → ${res.exported}`;
-      } catch (e) { label.textContent = `${d.name} (export failed: ${e.message})`; }
-      btn.disabled = false;
+function markDirty() { dirty = true; $("saveBtn").disabled = false; }
+
+/* ---------- step model helpers ---------- */
+const CONTAINER_KEY = { group: "steps", if: "then", forEach: "do" };
+const ICONS = { navigate: "🧭", click: "🖱️", fill: "⌨️", select: "🔽", check: "☑️", press: "⏎", wait: "⏳",
+  assert: "✔️", extractTable: "📊", export: "💾", log: "📝", setValue: "🔤", group: "📁", if: "🔀",
+  forEach: "🔁", callScenario: "📞", confirm: "⏸" };
+
+/** Follow a path like [2,"do",1] from the top-level steps array; returns the step. */
+function stepAt(path) {
+  let list = scenario.steps, step = null;
+  for (let i = 0; i < path.length; i++) {
+    const p = path[i];
+    if (typeof p === "number") { step = list[p]; }
+    else { list = step[p]; }
+  }
+  return step;
+}
+
+/** Parent array of the step at path, plus its index within it. */
+function locate(path) {
+  let list = scenario.steps;
+  for (let i = 0; i < path.length - 2; i++) {
+    const p = path[i];
+    if (typeof p === "number") list = list[p][path[i + 1]];
+    else list = list[p];
+    i++; // consumed two segments
+  }
+  return { list, index: path[path.length - 1] };
+}
+
+function containerKeyOf(parentType) { return CONTAINER_KEY[parentType] ?? "steps"; }
+
+/* ---------- steps editor ---------- */
+function renderSteps() {
+  const box = $("stepList"); box.innerHTML = "";
+  if (!scenario) { box.innerHTML = '<div class="hint">Select or create a scenario…</div>'; return; }
+  renderStepChildren(scenario.steps, [], box, null);
+  $("groupBtn").disabled = checkSet.size < 1;
+  $("ungroupBtn").disabled = ![...checkSet].some((p) => typeof stepAt(JSON.parse(p))?.steps === "object");
+}
+
+function renderStepChildren(list, prefix, box, parentStep) {
+  list.forEach((step, i) => {
+    const path = [...prefix, i];
+    const key = JSON.stringify(path);
+    const el = document.createElement("div");
+    el.className = "step" + (stepErrors[key] ? " err" : "");
+    el.style.marginLeft = prefix.length ? "0" : "0";
+
+    const head = document.createElement("div");
+    head.className = "head";
+    const meta = [];
+    if (step.when) meta.push(["when: " + step.when, "warn"]);
+    if (step.onError && step.onError !== "stop") meta.push([step.onError, step.onError === "continue" ? "warn" : ""]);
+    if (step.enabled === false) meta.push(["disabled", "stop"]);
+    head.innerHTML =
+      `<span class="icon">${ICONS[step.type] ?? "❓"}</span>` +
+      `<span class="sid">${step.id ?? ""}</span>` +
+      `<span><b>${step.type}</b>${step.label ? " — " + escapeHtml(step.label) : ""}</span>` +
+      meta.map(([t, cls]) => `<span class="tag ${cls}">${escapeHtml(t)}</span>`).join("");
+    const ops = document.createElement("span");
+    ops.className = "ops";
+    if (!parentStep) {
+      const chk = document.createElement("input");
+      chk.type = "checkbox"; chk.checked = checkSet.has(key); chk.title = "select for group/ungroup";
+      chk.onchange = () => { chk.checked ? checkSet.add(key) : checkSet.delete(key); renderSteps(); };
+      ops.appendChild(chk);
+      ops.appendChild(opBtn("↑", () => moveStep(path, -1)));
+      ops.appendChild(opBtn("↓", () => moveStep(path, 1)));
+    }
+    ops.appendChild(opBtn("⧉", () => dupStep(path)));
+    ops.appendChild(opBtn("✕", () => delStep(path)));
+    head.appendChild(ops);
+    head.onclick = (ev) => {
+      if (ev.target.tagName === "BUTTON" || ev.target.tagName === "INPUT") return;
+      expandedStep = expandedStep === key ? null : key;
+      renderSteps();
     };
-    li.appendChild(label); li.appendChild(btn);
-    li.onclick = async () => {
-      const ds = await api("/api/datasets?name=" + encodeURIComponent(d.name));
-      $("dataset").querySelector("pre").textContent = JSON.stringify(ds.records, null, 2);
+    el.appendChild(head);
+
+    if (stepErrors[key]) {
+      const issue = document.createElement("div");
+      issue.className = "issue"; issue.style.padding = "0 .8rem .4rem";
+      issue.textContent = "⚠ " + stepErrors[key];
+      el.appendChild(issue);
+    }
+
+    if (expandedStep === key) el.appendChild(stepForm(step, path));
+    box.appendChild(el);
+
+    const kidKey = CONTAINER_KEY[step.type];
+    if (kidKey && Array.isArray(step[kidKey]) && step[kidKey].length) {
+      const kids = document.createElement("div");
+      kids.className = "kids";
+      renderStepChildren(step[kidKey], [...path, kidKey], kids, step);
+      box.appendChild(kids);
+    }
+  });
+}
+
+function opBtn(label, fn) {
+  const b = document.createElement("button");
+  b.className = "ghost mini"; b.textContent = label;
+  b.onclick = (ev) => { ev.stopPropagation(); fn(); };
+  return b;
+}
+
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+function moveStep(path, dir) {
+  const { list, index } = locate(path);
+  const j = index + dir;
+  if (j < 0 || j >= list.length) return;
+  [list[index], list[j]] = [list[j], list[index]];
+  expandedStep = null;
+  markDirty(); renderSteps(); renderJson();
+}
+
+function dupStep(path) {
+  const { list, index } = locate(path);
+  const copy = JSON.parse(JSON.stringify(list[index]));
+  delete copy.id; // fresh id assigned at save time
+  list.splice(index + 1, 0, copy);
+  markDirty(); renderSteps(); renderJson();
+}
+
+function delStep(path) {
+  const { list, index } = locate(path);
+  list.splice(index, 1);
+  expandedStep = null;
+  markDirty(); renderSteps(); renderJson();
+}
+
+function newStep(type) {
+  const base = { type };
+  switch (type) {
+    case "navigate": return { ...base, url: "https://admin.booking.com" };
+    case "click": return { ...base, locator: ".selector" };
+    case "fill": return { ...base, locator: ".selector", value: "" };
+    case "select": return { ...base, locator: ".selector", value: "" };
+    case "check": return { ...base, locator: ".selector", checked: true };
+    case "press": return { ...base, key: "Enter" };
+    case "wait": return { ...base, ms: 500 };
+    case "assert": return { ...base, kind: "visible", locator: ".selector" };
+    case "extractTable": return { ...base, locator: "tr", into: "dataset", fields: [{ name: "text", type: "string" }] };
+    case "export": return { ...base, name: "dataset", format: "xlsx" };
+    case "group": return { ...base, steps: [] };
+    case "if": return { ...base, cond: "values.price > 100", then: [], else: [] };
+    case "forEach": return { ...base, list: { locator: "tr", itemAs: "row" }, do: [] };
+    case "setValue": return { ...base, name: "var", value: "" };
+    case "log": return { ...base, message: "hello", level: "info" };
+    case "callScenario": return { ...base, id: "other-scenario" };
+    case "confirm": return { ...base, message: "Proceed?" };
+    default: return base;
+  }
+}
+
+$("addStepSel").onchange = () => {
+  const type = $("addStepSel").value;
+  if (!type) return;
+  scenario.steps.push(newStep(type));
+  $("addStepSel").value = "";
+  markDirty(); renderSteps(); renderJson();
+};
+
+$("groupBtn").onclick = () => {
+  const paths = [...checkSet].map((p) => JSON.parse(p)).sort((a, b) => a[0] - b[0]);
+  if (!paths.length) return;
+  const steps = paths.map((p) => scenario.steps[p[0]]);
+  // remove in reverse, then insert the group at the first index
+  const first = paths[0][0];
+  for (const p of [...paths].reverse()) scenario.steps.splice(p[0], 1);
+  scenario.steps.splice(first, 0, { type: "group", steps });
+  checkSet.clear(); expandedStep = null;
+  markDirty(); renderSteps(); renderJson();
+};
+
+$("ungroupBtn").onclick = () => {
+  for (const p of [...checkSet]) {
+    const path = JSON.parse(p);
+    const step = stepAt(path);
+    if (!step || !Array.isArray(step.steps)) continue;
+    const { list, index } = locate(path);
+    list.splice(index, 1, ...step.steps);
+  }
+  checkSet.clear(); expandedStep = null;
+  markDirty(); renderSteps(); renderJson();
+};
+
+/** Inline per-step form: common fields for the type; advanced fields in JSON mode. */
+function stepForm(step, path) {
+  const form = document.createElement("div");
+  form.className = "form";
+  const put = (labelText, inputEl, full) => {
+    const l = document.createElement("label");
+    l.textContent = labelText;
+    form.appendChild(l);
+    const wrap = document.createElement(full ? "div" : "div");
+    if (full) wrap.className = "full";
+    wrap.appendChild(inputEl);
+    form.appendChild(wrap);
+    return inputEl;
+  };
+  const text = (val, oninput, wide) => {
+    const i = document.createElement("input");
+    i.type = "text"; i.value = val ?? ""; if (wide) i.className = "wide";
+    i.oninput = () => { oninput(i.value); markDirty(); };
+    return i;
+  };
+  const sel = (options, val, onchange) => {
+    const s = document.createElement("select");
+    for (const o of options) {
+      const opt = document.createElement("option");
+      opt.value = o; opt.textContent = o; s.appendChild(opt);
+    }
+    s.value = val ?? options[0];
+    s.onchange = () => { onchange(s.value); markDirty(); renderJson(); };
+    return s;
+  };
+
+  // common fields
+  put("label", text(step.label, (v) => { step.label = v || undefined; }));
+  put("when (guard)", text(step.when, (v) => { step.when = v || undefined; }));
+  put("onError", sel(["stop", "continue", "retry"], step.onError ?? "stop", (v) => { step.onError = v === "stop" ? undefined : v; }));
+
+  const t = step.type;
+  if (t === "navigate") put("url", text(step.url, (v) => { step.url = v; }, true));
+  if (["click", "fill", "select", "check"].includes(t)) {
+    put("locator (css)", text(cssOf(step.locator), (v) => { step.locator = v; }, true),
+    );
+  }
+  if (["fill", "select"].includes(t)) put("value", text(step.value, (v) => { step.value = v; }, true));
+  if (t === "check") put("checked", sel(["true", "false"], String(step.checked ?? true), (v) => { step.checked = v === "true"; }));
+  if (t === "press") put("key", text(step.key, (v) => { step.key = v; }));
+  if (t === "wait") {
+    put("ms", text(step.ms, (v) => { step.ms = v === "" ? undefined : Number(v) || undefined; }));
+    put("selector (css)", text(step.selector && typeof step.selector === "object" ? (step.selector.css ?? "") : (step.selector ?? ""), (v) => { step.selector = v || undefined; }, true));
+  }
+  if (t === "assert") {
+    put("kind", sel(["visible", "hidden", "text", "url"], step.kind ?? "visible", (v) => { step.kind = v; }));
+    if (step.kind !== "url") put("locator (css)", text(cssOf(step.locator), (v) => { step.locator = v; }, true));
+    if (step.kind === "text" || step.kind === "url") put("value", text(step.value, (v) => { step.value = v; }, true));
+  }
+  if (t === "log") {
+    put("message", text(step.message, (v) => { step.message = v; }, true));
+    put("level", sel(["debug", "info", "warn", "error"], step.level ?? "info", (v) => { step.level = v; }));
+  }
+  if (t === "setValue") {
+    put("name", text(step.name, (v) => { step.name = v; }));
+    put("value", text(step.value, (v) => { step.value = v; }, true));
+  }
+  if (t === "extractTable") {
+    put("into", text(step.into, (v) => { step.into = v; }));
+    put("locator (css)", text(cssOf(step.locator), (v) => { step.locator = v; }, true));
+    form.appendChild(Object.assign(document.createElement("div"), { className: "full hint", textContent: "fields/dedupeKey: edit in JSON mode" }));
+  }
+  if (t === "export") put("format", sel(["xlsx", "csv", "json"], step.format ?? "xlsx", (v) => { step.format = v; }));
+  if (t === "confirm") put("message", text(step.message, (v) => { step.message = v; }, true));
+  if (t === "callScenario") put("scenario id", text(step.id, (v) => { step.id = v; }));
+  if (CONTAINER_KEY[t]) {
+    form.appendChild(Object.assign(document.createElement("div"), { className: "full hint", textContent: t === "if" ? "cond + branches: cond here, children below as steps" : "children below as steps" }));
+    if (t === "if") put("cond", text(step.cond, (v) => { step.cond = v; }, true));
+    if (t === "forEach") put("list.locator (css)", text(step.list?.locator ?? "", (v) => { step.list = { ...(step.list ?? {}), locator: v, itemAs: step.list?.itemAs ?? "item" }; }, true));
+  }
+  return form;
+}
+
+/** Show an array locator's first css candidate (or a marker); plain strings round-trip. */
+function cssOf(locator) {
+  if (typeof locator === "string") return locator;
+  if (Array.isArray(locator)) {
+    const css = locator.find((c) => c && c.kind === "css");
+    return css ? css.css : JSON.stringify(locator);
+  }
+  return "";
+}
+
+/* ---------- values editor ---------- */
+function renderValues() {
+  const body = $("valuesBody"); body.innerHTML = "";
+  if (!scenario) return;
+  const values = scenario.values ?? (scenario.values = {});
+  for (const key of Object.keys(values)) {
+    const v = values[key];
+    const tr = document.createElement("tr");
+    const tdKey = document.createElement("td");
+    const keyInput = document.createElement("input");
+    keyInput.value = key;
+    keyInput.onchange = () => {
+      const val = values[key];
+      delete values[key];
+      values[keyInput.value || key] = val;
+      markDirty(); renderJson();
     };
-    ul.appendChild(li);
+    tdKey.appendChild(keyInput);
+    const tdVal = document.createElement("td");
+    const isObj = v !== null && typeof v === "object";
+    const valInput = document.createElement("input");
+    valInput.value = isObj ? JSON.stringify(v) : String(v);
+    if (isObj) { valInput.disabled = true; valInput.title = "edit as JSON"; }
+    valInput.onchange = () => { if (!isObj) { values[key] = valInput.value; markDirty(); renderJson(); } };
+    tdVal.appendChild(valInput);
+    if (isObj) {
+      tdVal.appendChild(opBtn("{ }", () => {
+        const next = prompt("JSON for " + key, JSON.stringify(v, null, 2));
+        if (next === null) return;
+        try {
+          values[key] = JSON.parse(next);
+          markDirty(); renderValues(); renderJson();
+        } catch (e) { alert("Invalid JSON: " + e.message); }
+      }));
+    }
+    const tdDel = document.createElement("td");
+    tdDel.appendChild(opBtn("✕", () => { delete values[key]; markDirty(); renderValues(); renderJson(); }));
+    tr.append(tdKey, tdVal, tdDel);
+    body.appendChild(tr);
+  }
+}
+
+$("addValBtn").onclick = () => {
+  const key = $("newValKey").value.trim();
+  if (!key || !scenario) return;
+  scenario.values[key] = $("newValValue").value;
+  $("newValKey").value = ""; $("newValValue").value = "";
+  markDirty(); renderValues(); renderJson();
+};
+
+/* ---------- JSON tab ---------- */
+function renderJson() {
+  if (!scenario) { $("editor").value = ""; return; }
+  $("editor").value = JSON.stringify(scenario, null, 2);
+}
+
+$("applyJsonBtn").onclick = () => {
+  try {
+    scenario = JSON.parse($("editor").value);
+    expandedStep = null; checkSet.clear();
+    markDirty(); renderSteps(); renderValues();
+  } catch (e) { alert("Invalid JSON: " + e.message); }
+};
+
+/* ---------- tabs ---------- */
+function setTab(tab) {
+  activeTab = tab;
+  $("tabEditor").className = tab === "editor" ? "active" : "";
+  $("tabRuns").className = tab === "runs" ? "active" : "";
+  $("editorPane").classList.toggle("hidden", tab !== "editor");
+  $("runsPane").classList.toggle("hidden", tab !== "runs");
+  if (tab === "runs") refreshRuns();
+}
+$("tabEditor").onclick = () => setTab("editor");
+$("tabRuns").onclick = () => setTab("runs");
+
+function setSub(sub) {
+  activeSub = sub;
+  for (const [id, pane] of [["subSteps", "stepsPane"], ["subValues", "valuesPane"], ["subJson", "jsonPane"]]) {
+    $(id).className = id === "sub" + sub[0].toUpperCase() + sub.slice(1) ? "active" : "";
+    $(pane).classList.toggle("hidden", id !== "sub" + sub[0].toUpperCase() + sub.slice(1));
+  }
+}
+$("subSteps").onclick = () => setSub("steps");
+$("subValues").onclick = () => setSub("values");
+$("subJson").onclick = () => setSub("json");
+
+/* ---------- runs ---------- */
+async function refreshRuns() {
+  const { runs } = await api("/api/runs");
+  const body = $("runsBody"); body.innerHTML = "";
+  for (const r of runs) {
+    const tr = document.createElement("tr");
+    tr.className = "sel";
+    const dur = r.durationMs != null ? Math.round(r.durationMs / 1000) + "s" : "—";
+    tr.innerHTML =
+      `<td class="st-${r.status}">${r.status}</td>` +
+      `<td>${escapeHtml(r.scenarioId)}</td>` +
+      `<td>${r.dryRun ? "dry" : "real"}</td>` +
+      `<td>${new Date(r.startedAt).toLocaleString()}</td>` +
+      `<td>${dur}</td>` +
+      `<td>${escapeHtml(r.error ?? "")}</td>`;
+    tr.onclick = () => showRun(r.id, r);
+    body.appendChild(tr);
+  }
+}
+
+async function showRun(runId, meta) {
+  currentRun = runId;
+  const s = await api("/api/runs/" + runId);
+  $("runDetail").classList.remove("hidden");
+  $("runDetailTitle").textContent = "— " + s.scenarioId;
+  $("runMeta").textContent =
+    `${s.status}${s.error ? " — " + s.error : ""} · started ${new Date(s.startedAt).toLocaleString()}` +
+    (s.finishedAt ? ` · finished ${new Date(s.finishedAt).toLocaleString()}` : "");
+  renderEvents(s.events || []);
+  const { screenshots } = await api(`/api/runs/${runId}/screenshots`);
+  const shots = $("shots"); shots.innerHTML = "";
+  for (const f of screenshots.slice(-12)) {
+    const img = document.createElement("img");
+    img.src = `/api/screenshots/${runId}/${f}`;
+    img.title = f;
+    img.loading = "lazy";
+    shots.appendChild(img);
   }
 }
 
@@ -145,7 +654,7 @@ function renderEvents(events) {
   $("events").innerHTML = events.map((e) => {
     const cls = e.level === "error" ? "err" : e.status === "dry" ? "dry" : e.kind === "log" ? "info" : "";
     const step = e.stepType ? `[${e.stepType}] ` : "";
-    return `<div class="${cls}">${new Date(e.ts).toLocaleTimeString()} ${step}${e.message ?? ""}</div>`;
+    return `<div class="${cls}">${new Date(e.ts).toLocaleTimeString()} ${step}${escapeHtml(e.message ?? "")}</div>`;
   }).join("");
 }
 
@@ -153,63 +662,143 @@ function pollRun() {
   if (!currentRun) return;
   fetch("/api/runs/" + currentRun).then((r) => r.json()).then((s) => {
     renderEvents(s.events || []);
-    if (s.status === "running" || s.status === "paused") {
-      badge($("runBadge"), "run: " + s.status, s.status === "running");
-      $("pauseBtn").disabled = $("cancelBtn").disabled = s.status !== "running";
-      $("resumeBtn").disabled = s.status !== "paused";
-    } else {
-      badge($("runBadge"), "run: " + s.status + (s.error ? " — " + s.error : ""), s.status === "ok");
-      $("pauseBtn").disabled = $("resumeBtn").disabled = $("cancelBtn").disabled = true;
-      clearInterval(pollTimer); pollTimer = null; currentRun = null;
-      refreshDatasets();
+    badge($("runBadge"), "run: " + s.status, s.status === "running");
+    $("pauseBtn").disabled = $("cancelBtn").disabled = s.status !== "running";
+    $("resumeBtn").disabled = s.status !== "paused";
+    if (s.status !== "running" && s.status !== "paused") {
+      clearInterval(pollTimer); pollTimer = null;
+      refreshRuns(); refreshDatasets();
+      showRun(currentRun, s);
+      currentRun = null;
     }
   }).catch(() => {});
 }
 
+/* ---------- datasets ---------- */
+async function refreshDatasets() {
+  const { datasets } = await api("/api/datasets");
+  const ul = $("datasetList"); ul.innerHTML = "";
+  $("dataset").innerHTML = "";
+  for (const d of datasets.slice(0, 8)) {
+    const li = document.createElement("li");
+    li.style.cssText = "cursor:pointer;padding:.3rem 0;font-size:.85rem;display:flex;justify-content:space-between;gap:.5rem;align-items:center";
+    const label = document.createElement("span");
+    label.textContent = `${d.name} — ${d.count} records (${new Date(d.createdAt).toLocaleTimeString()})`;
+    const ops = document.createElement("span");
+    ops.style.cssText = "display:flex;gap:.25rem";
+    for (const fmt of ["xlsx", "csv"]) {
+      const a = document.createElement("a");
+      a.href = `/api/datasets/${encodeURIComponent(d.name)}/download?format=${fmt}`;
+      a.download = "";
+      const b = document.createElement("button");
+      b.className = "ghost mini"; b.textContent = fmt.toUpperCase();
+      a.appendChild(b);
+      ops.appendChild(a);
+    }
+    const tblBtn = opBtn("▦", async () => showDatasetTable(d.name));
+    ops.appendChild(tblBtn);
+    li.appendChild(label); li.appendChild(ops);
+    ul.appendChild(li);
+  }
+}
+
+async function showDatasetTable(name) {
+  const ds = await api("/api/datasets?name=" + encodeURIComponent(name));
+  const wrap = document.createElement("div");
+  wrap.className = "ds-wrap";
+  const cols = [...new Set(ds.records.flatMap((r) => Object.keys(r)))];
+  const table = document.createElement("table");
+  table.className = "ds";
+  table.innerHTML =
+    "<thead><tr>" + cols.map((c) => `<th>${escapeHtml(c)}</th>`).join("") + "</tr></thead>" +
+    "<tbody>" + ds.records.map((r) => "<tr>" + cols.map((c) => `<td>${escapeHtml(r[c] ?? "")}</td>`).join("") + "</tr>").join("") + "</tbody>";
+  wrap.appendChild(table);
+  $("dataset").innerHTML = "";
+  $("dataset").appendChild(wrap);
+}
+
+/* ---------- header actions ---------- */
 $("loginBtn").onclick = async () => {
-  try {
-    await api("/api/login", { method: "POST" });
-  } catch (e) { alert("Could not open the extranet: " + e.message); }
+  try { await api("/api/login", { method: "POST" }); }
+  catch (e) { alert("Could not open the extranet: " + e.message); }
 };
 
 $("recordBtn").onclick = async () => {
   if (!recording) {
     await api("/api/record/start", { method: "POST" });
-    recording = true; $("recordBtn").textContent = "Stop recording";
+    recording = true;
+    $("recordBtn").textContent = "■ Stop recording";
+    $("recBadge").classList.remove("hidden");
   } else {
     const { steps } = await api("/api/record/stop", { method: "POST" });
-    recording = false; $("recordBtn").textContent = "Record";
-    selected = "draft-" + Date.now();
+    recording = false;
+    $("recordBtn").textContent = "● Record";
+    $("recBadge").classList.add("hidden");
+    if (!steps.length) { alert("No steps recorded."); return; }
+
+    // append mode: a saved scenario is selected → offer to extend it (roadmap_v2 R10)
+    if (selected && scenario && !String(selected).startsWith("recording-") &&
+        confirm(`Append ${steps.length} recorded step(s) to "${scenario.name}"?\nOK = append · Cancel = new recording`)) {
+      scenario.steps.push(...steps);
+      markDirty(); renderAll(); setTab("editor"); setSub("steps");
+      alert("Steps appended — review and Save.");
+      return;
+    }
+    const ts = new Date();
+    const stamp = ts.toISOString().replace(/[:T]/g, "-").slice(0, 19);
+    selected = null;
+    scenario = { id: "recording-" + stamp, name: "New recording " + ts.toLocaleTimeString(), values: {}, steps };
     $("editName").textContent = "— new recording";
-    $("editor").value = JSON.stringify({ id: selected.replace("draft-", "recording-"), name: "New recording " + new Date().toLocaleTimeString(), steps }, null, 2);
+    markDirty(); renderAll(); setTab("editor"); setSub("steps");
   }
 };
 
 $("newBtn").onclick = () => {
+  if (dirty && !confirm("Discard unsaved edits to the current scenario?")) return;
   selected = null;
+  scenario = { id: "scenario-" + Date.now(), name: "New scenario", values: {}, steps: [{ type: "navigate", url: "https://admin.booking.com" }] };
   $("editName").textContent = "— new scenario";
-  $("editor").value = JSON.stringify({ id: "scenario-" + Date.now(), name: "New scenario", values: {}, steps: [{ type: "navigate", url: "https://admin.booking.com" }] }, null, 2);
+  dirty = false; markDirty(); renderAll();
 };
 
 $("saveBtn").onclick = async () => {
   try {
-    const scenario = JSON.parse($("editor").value);
+    for (const k of Object.keys(stepErrors)) delete stepErrors[k];
     const id = selected || scenario.id;
-    const { saved } = await api("/api/scenarios/" + encodeURIComponent(id), { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ scenario }) });
-    selected = saved;
-    await refreshScenarios(saved);
-  } catch (e) { alert("Save failed: " + e.message); }
+    const res = await api("/api/scenarios/" + encodeURIComponent(id), {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ scenario }),
+    });
+    selected = res.saved;
+    dirty = false; $("saveBtn").disabled = true;
+    await refreshScenarios(res.saved);
+    scenario = await api("/api/scenarios/" + encodeURIComponent(res.saved)); // normalized + ids
+    renderAll();
+  } catch (e) {
+    // surface parseScenario validation issues per step (roadmap_v2 V2-3)
+    const issues = (e.details?.issues) ?? [];
+    for (const iss of issues) {
+      const p = Array.isArray(iss.path) ? iss.path.join(".") : String(iss.path ?? "");
+      const m = p.match(/^steps\.(\d+)/);
+      if (m) stepErrors[JSON.stringify([Number(m[1])])] = `${p}: ${iss.message}`;
+    }
+    renderSteps();
+    alert("Save failed: " + e.message + (issues.length ? `\n(${issues.length} validation issue(s) marked)` : ""));
+  }
 };
 
 $("dupBtn").onclick = async () => {
-  const { duplicatedTo } = await api("/api/scenarios/" + encodeURIComponent(selectedId()) + "/duplicate", { method: "POST" });
+  const { duplicatedTo } = await api("/api/scenarios/" + encodeURIComponent(selected) + "/duplicate", { method: "POST" });
   await refreshScenarios(duplicatedTo); openScenario(duplicatedTo);
 };
 
 $("delBtn").onclick = async () => {
   if (!confirm("Delete scenario?")) return;
-  await api("/api/scenarios/" + encodeURIComponent(selectedId()), { method: "DELETE" });
-  selected = null; $("editor").value = ""; $("editName").textContent = "";
+  await api("/api/scenarios/" + encodeURIComponent(selected), { method: "DELETE" });
+  selected = null; scenario = null;
+  $("editor").value = ""; $("editName").textContent = "";
+  renderAll();
   await refreshScenarios();
 };
 
@@ -217,17 +806,26 @@ $("runBtn").onclick = async () => {
   let params;
   const pn = $("paramName").value.trim();
   if (pn) params = { [pn]: $("paramValue").value };
-  const { runId } = await api("/api/run", { method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ scenarioId: selectedId(), dryRun: $("dryRun").checked, params }) });
+  const { runId } = await api("/api/run", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ scenarioId: selected, dryRun: $("dryRun").checked, params }),
+  });
   currentRun = runId;
-  $("events").innerHTML = "";
+  setTab("runs");
+  await refreshRuns();
+  await showRun(runId);
   pollTimer = setInterval(pollRun, 800);
 };
 
-$("pauseBtn").onclick = () => api("/api/run/control", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "pause" }) });
-$("resumeBtn").onclick = () => api("/api/run/control", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "resume" }) });
-$("cancelBtn").onclick = () => api("/api/run/control", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "cancel" }) });
+$("pauseBtn").onclick = () => control("pause");
+$("resumeBtn").onclick = () => control("resume");
+$("cancelBtn").onclick = () => control("cancel");
+function control(action) {
+  api("/api/run/control", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }) }).catch(() => {});
+}
 
+/* ---------- boot ---------- */
 refreshSession(); refreshScenarios(); refreshDatasets();
 setInterval(refreshSession, 5000);
 </script>

@@ -27,6 +27,24 @@ export const configSchema = z.object({
   stepTimeoutMs: z.number().int().min(1000).default(30_000),
   /** Base delay between steps, randomized +-50% (human-like pacing). */
   stepDelayMs: z.number().int().min(0).default(400),
+  /** Generic webhook notified on run completion/failure (roadmap_v2 R12). */
+  webhookUrl: z.string().url().optional(),
+  /** Shared secret: HMAC-SHA256 signature of the raw body sent as X-ABM-Signature. */
+  webhookSecret: z.string().optional(),
+  /** SMTP relay for run report emails — omitted = email off (roadmap_v2 R12). */
+  smtp: z
+    .object({
+      host: z.string(),
+      port: z.number().int().min(1).max(65535).default(587),
+      /** AUTH LOGIN credentials; omit for an open relay. */
+      user: z.string().optional(),
+      pass: z.string().optional(),
+      from: z.string(),
+      to: z.array(z.string()).min(1),
+      /** true (default): implicit TLS, usually port 465. false: STARTTLS/plaintext. */
+      tls: z.boolean().default(true),
+    })
+    .optional(),
 });
 
 export type Config = z.infer<typeof configSchema>;

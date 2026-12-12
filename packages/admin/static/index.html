@@ -94,6 +94,14 @@
     <h2 style="margin-top:1rem">Datasets</h2>
     <ul id="datasetList" class="plain"></ul>
     <div id="dataset" class="plain"></div>
+    <h2 style="margin-top:1rem">Schedules</h2>
+    <ul id="scheduleList" class="plain"></ul>
+    <div class="row">
+      <input type="text" id="schedScenario" placeholder="scenario id" style="width:110px">
+      <input type="text" id="schedTime" placeholder="HH:MM" style="width:70px">
+      <input type="number" id="schedInterval" placeholder="min" style="width:60px" min="1">
+      <button id="schedAddBtn" class="ghost">Add</button>
+    </div>
   </section>
   <section>
     <div class="tabs">
@@ -667,7 +675,7 @@ function pollRun() {
     $("resumeBtn").disabled = s.status !== "paused";
     if (s.status !== "running" && s.status !== "paused") {
       clearInterval(pollTimer); pollTimer = null;
-      refreshRuns(); refreshDatasets();
+      refreshRuns(); refreshDatasets(); refreshSchedules();
       showRun(currentRun, s);
       currentRun = null;
     }
@@ -716,6 +724,60 @@ async function showDatasetTable(name) {
   $("dataset").innerHTML = "";
   $("dataset").appendChild(wrap);
 }
+
+/* ---------- schedules (roadmap_v2 V2-4) ---------- */
+async function refreshSchedules() {
+  const { schedules } = await api("/api/schedules");
+  const ul = $("scheduleList"); ul.innerHTML = "";
+  if (!schedules.length) {
+    const li = document.createElement("li");
+    li.style.cssText = "font-size:.8rem;color:#8fa3b8";
+    li.textContent = "none — add a daily time or an interval";
+    ul.appendChild(li);
+  }
+  for (const s of schedules) {
+    const li = document.createElement("li");
+    li.style.cssText = "padding:.3rem 0;font-size:.85rem;display:flex;justify-content:space-between;gap:.5rem;align-items:center";
+    const trigger = s.dailyTime ? `daily ${s.dailyTime}` : s.intervalMinutes ? `every ${s.intervalMinutes} min` : "?";
+    const last = s.lastRunAt ? ` · last ${new Date(s.lastRunAt).toLocaleString()}` : "";
+    const label = document.createElement("span");
+    label.textContent = `${s.scenarioId} — ${trigger}${last}`;
+    label.style.textDecoration = s.enabled ? "" : "line-through";
+    const ops = document.createElement("span");
+    ops.style.cssText = "display:flex;gap:.25rem";
+    const toggle = opBtn(s.enabled ? "⏸ disable" : "▶ enable", async () => {
+      await api("/api/schedules/" + encodeURIComponent(s.id), {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ scenarioId: s.scenarioId, dailyTime: s.dailyTime, intervalMinutes: s.intervalMinutes, enabled: !s.enabled }),
+      });
+      refreshSchedules();
+    });
+    const del = opBtn("✕", async () => {
+      await api("/api/schedules/" + encodeURIComponent(s.id), { method: "DELETE" });
+      refreshSchedules();
+    });
+    ops.append(toggle, del);
+    li.append(label, ops);
+    ul.appendChild(li);
+  }
+}
+
+$("schedAddBtn").onclick = async () => {
+  const scenarioId = $("schedScenario").value.trim();
+  const time = $("schedTime").value.trim();
+  const interval = $("schedInterval").value;
+  if (!scenarioId || (!time && !interval)) { alert("Scenario id and a daily time (HH:MM) or an interval (minutes) are required."); return; }
+  try {
+    await api("/api/schedules", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ scenarioId, dailyTime: time || null, intervalMinutes: interval ? Number(interval) : null }),
+    });
+    $("schedScenario").value = ""; $("schedTime").value = ""; $("schedInterval").value = "";
+    refreshSchedules();
+  } catch (e) { alert("Could not add schedule: " + e.message); }
+};
 
 /* ---------- header actions ---------- */
 $("loginBtn").onclick = async () => {
@@ -826,7 +888,7 @@ function control(action) {
 }
 
 /* ---------- boot ---------- */
-refreshSession(); refreshScenarios(); refreshDatasets();
+refreshSession(); refreshScenarios(); refreshDatasets(); refreshSchedules();
 setInterval(refreshSession, 5000);
 </script>
 </body>

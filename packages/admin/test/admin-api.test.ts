@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { createAdminServer } from "../src/api.js";
 import type { CdpBrowserProvider } from "@abm/browser";
 import { AppError, type Config, type Logger, type StepExecutor } from "@abm/core";
-import { Database, DatasetRepo, RunRepo, ScenarioRepo } from "@abm/storage";
+import { Database, DatasetRepo, RunRepo, ScenarioRepo, ScheduleRepo } from "@abm/storage";
 import { RunManager } from "@abm/mcp-server";
 
 let dir: string;
@@ -54,7 +54,7 @@ class StubPage {
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "abm-admin-"));
   db = new Database(join(dir, "test.db"));
-  repos = { scenarios: new ScenarioRepo(db), runs: new RunRepo(db), datasets: new DatasetRepo(db) };
+  repos = { scenarios: new ScenarioRepo(db), runs: new RunRepo(db), datasets: new DatasetRepo(db), schedules: new ScheduleRepo(db) };
   const config = {
     stepTimeoutMs: 5000,
     stepDelayMs: 0,
@@ -226,5 +226,19 @@ describe("admin REST API", () => {
       expect((await res.arrayBuffer()).byteLength).toBeGreaterThan(0);
     }
     expect((await api("/api/datasets/none/download?format=csv")).status).toBe(404);
+  });
+
+  // Roadmap_v2 V2-4: schedule management via the admin API.
+  it("creates, toggles and deletes schedules", async () => {
+    await api("/api/scenarios/s1", "PUT", { scenario: { id: "s1", name: "Sched", steps: [] } });
+    const created = await api("/api/schedules", "PUT", { scenarioId: "s1", dailyTime: "07:30" });
+    const id = (created.body as { saved: string }).saved;
+    expect((await api("/api/schedules")).body.schedules[0]).toMatchObject({ id, scenarioId: "s1", dailyTime: "07:30", enabled: true });
+    const upd = await api("/api/schedules/" + id, "PUT", { scenarioId: "s1", dailyTime: "07:30", enabled: false });
+    expect(upd.status).toBe(200);
+    expect((await api("/api/schedules")).body.schedules[0].enabled).toBe(false);
+    expect((await api("/api/schedules", "PUT", { scenarioId: "s1" })).status).toBe(500); // no trigger kind
+    expect((await api("/api/schedules/" + id, "DELETE")).body).toEqual({ deleted: id });
+    expect((await api("/api/schedules")).body.schedules).toHaveLength(0);
   });
 });

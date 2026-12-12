@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import { AppError, Interpreter, RunController, toAppError, type AnyStep, type Config, type Logger, type RunEvent, type SessionHealth, type StepExecutor } from "@abm/core";
 import { exportRecords } from "@abm/exporters";
+import { sendRunNotification, type RunNotification } from "./notify.js";
 import type { RunLock } from "@abm/storage";
 import type { CdpBrowserProvider } from "@abm/browser";
 import { createPlaywrightExecutor } from "@abm/browser";
@@ -171,6 +172,7 @@ export class RunManager {
     const datasets = new Map<string, Record<string, unknown>[]>();
     let eventCount = 0;
     let executor: StepExecutor | null = null;
+    let summary: RunSummary;
 
     try {
       const page = await this.deps.provider.getPage();
@@ -220,7 +222,7 @@ export class RunManager {
       }
       this.deps.runs.setStatus(runId, "ok");
       log.info("run finished");
-      return {
+      summary = {
         runId,
         status: "ok",
         events: eventCount,
@@ -231,10 +233,34 @@ export class RunManager {
       const status: RunStatus = err.code === "E_RUN_CANCELLED" ? "cancelled" : "failed";
       this.deps.runs.setStatus(runId, status, err.message);
       log.error({ err: err.toJSON() }, "run failed");
-      return { runId, status, events: eventCount, error: err.message, datasets: {} };
+      summary = { runId, status, events: eventCount, error: err.message, datasets: {} };
     } finally {
       this.active = null;
       if (this.deps.runLock) this.deps.runLock.release(runId);
+    }
+    await this.notify(summary); // webhook + email (roadmap_v2 R12); never throws
+    return summary;
+  }
+
+  /** Completion/failure notification (roadmap_v2 R12); best-effort by design. */
+  private async notify(summary: RunSummary): Promise<void> {
+    if (summary.status !== "ok" && summary.status !== "failed") return; // completion/failure only
+    if (!this.deps.config.webhookUrl && !this.deps.config.smtp) return;
+    const run = this.deps.runs.get(summary.runId);
+    const notification: RunNotification = {
+      event: summary.status === "ok" ? "run.completed" : "run.failed",
+      runId: summary.runId,
+      scenarioId: run?.scenarioId ?? "?",
+      status: summary.status,
+      error: summary.error ?? run?.error ?? null,
+      startedAt: run?.startedAt ?? new Date().toISOString(),
+      finishedAt: run?.finishedAt ?? new Date().toISOString(),
+      datasets: summary.datasets,
+    };
+    try {
+      await sendRunNotification(this.deps.config, this.deps.log, notification);
+    } catch (e) {
+      this.deps.log.warn({ err: String(e) }, "run notification failed");
     }
   }
 

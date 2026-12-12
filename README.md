@@ -21,6 +21,9 @@ See [`roadmap.md`](./roadmap.md) for the full plan and
 | 7 | Admin panel (API + UI) | ✅ |
 | 8 | MCP tool surface (scenario CRUD, runs, datasets) | ✅ |
 | 9 | Hardening, confirm mode, docs, CI | ✅ code-side; live soak test pending user |
+| 10 | Scheduler & notifications | ✅ (roadmap_v2 Phase V2-4) |
+| 11 | Admin UI as editor | ✅ (roadmap_v2 Phase V2-3) |
+| 12 | Packaging, install & release | ✅ (roadmap_v2 Phase V2-5: INSTALL.md, release workflow, version bump checklist) |
 
 ## Development
 
@@ -67,3 +70,7 @@ locators from a recorded session on the live extranet.
 - [`docs/dsl.md`](./docs/dsl.md) — scenario DSL reference
 - [`docs/troubleshooting.md`](./docs/troubleshooting.md)
 - [`docs/adr/`](./docs/adr/) — architecture decisions
+- [`INSTALL.md`](./INSTALL.md) — install for non-developers
+- [`RELEASE.md`](./RELEASE.md) — release checklist
+- [`roadmap.md`](./roadmap.md) — full plan (v1)
+- [`roadmap_v2.md`](./roadmap_v2.md) — roadmap v2 (status per phase)

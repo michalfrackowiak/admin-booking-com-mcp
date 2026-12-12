@@ -20,5 +20,9 @@
     "@types/node": "^22.10.0",
     "typescript": "^5.7.2",
     "vitest": "^3.0.0"
+  },
+  "bin": {
+    "admin-booking-admin": "packages/admin/dist/main.js",
+    "admin-booking-com-mcp": "packages/mcp-server/dist/main.js"
   }
 }

@@ -6,6 +6,7 @@ import { Database } from "../src/database.js";
 import { ScenarioRepo } from "../src/scenario-repo.js";
 import { RunRepo } from "../src/run-repo.js";
 import { RunLock } from "../src/run-lock.js";
+import { ScheduleRepo } from "../src/schedule-repo.js";
 import type { Scenario } from "@abm/core";
 
 let dir: string;
@@ -166,5 +167,43 @@ describe("RunLock", () => {
     expect(lock.get()).toMatchObject({ runId: "run-1" });
     lock.release();
     expect(lock.get()).toBeNull();
+  });
+});
+
+describe("ScheduleRepo", () => {
+  // Roadmap_v2 V2-4: scheduled runs persisted in SQLite.
+  beforeEach(() => {
+    new ScenarioRepo(db).upsert({ ...scenario, id: "sc-1", name: "SC", steps: [{ type: "log", message: "x" }] });
+  });
+
+  it("upserts, lists, toggles and deletes schedules", () => {
+    const repo = new ScheduleRepo(db);
+    const s = repo.upsert({ scenarioId: "sc-1", dailyTime: "07:30" });
+    expect(s).toMatchObject({ scenarioId: "sc-1", dailyTime: "07:30", enabled: true, intervalMinutes: null });
+
+    repo.upsert({ id: s.id, scenarioId: "sc-1", intervalMinutes: 90, enabled: false });
+    const updated = repo.getOrThrow(s.id);
+    expect(updated).toMatchObject({ intervalMinutes: 90, dailyTime: null, enabled: false });
+    expect(updated.createdAt).toBe(s.createdAt); // stable
+    expect(updated.lastRunAt).toBeNull();
+
+    expect(repo.list()).toHaveLength(1);
+    expect(repo.list(true)).toHaveLength(0); // disabled filtered out
+    expect(repo.delete(s.id)).toBe(true);
+    expect(repo.get(s.id)).toBeNull();
+  });
+
+  it("rejects schedules without a trigger", () => {
+    const repo = new ScheduleRepo(db);
+    expect(() => repo.upsert({ scenarioId: "sc-1" })).toThrow(/dailyTime or intervalMinutes/);
+  });
+
+  it("records lastRunAt without losing it on update", () => {
+    const repo = new ScheduleRepo(db);
+    const s = repo.upsert({ scenarioId: "sc-1", intervalMinutes: 10 });
+    repo.setLastRun(s.id, "2026-12-12T06:00:00.000Z");
+    expect(repo.get(s.id)!.lastRunAt).toBe("2026-12-12T06:00:00.000Z");
+    repo.upsert({ id: s.id, scenarioId: "sc-1", intervalMinutes: 10 });
+    expect(repo.get(s.id)!.lastRunAt).toBe("2026-12-12T06:00:00.000Z");
   });
 });

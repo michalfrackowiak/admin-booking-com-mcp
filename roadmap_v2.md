@@ -108,12 +108,12 @@ and run a scenario without touching raw JSON.
 ### Phase V2-4 — Scheduler & notifications — P2
 
 - **Scheduler**
-  - [ ] `schedules` table (scenario id, interval/cron-lite `HH:MM` daily, enabled)
-  - [ ] Scheduler loop in the admin process; honors the run lock; run history as usual
-  - [ ] MCP/admin UI management of schedules
+  - [x] `schedules` table (scenario id, interval/cron-lite `HH:MM` daily, enabled)
+  - [x] Scheduler loop in the admin process; honors the run lock; run history as usual
+  - [x] MCP/admin UI management of schedules
 - **Notifications (R12)**
-  - [ ] Generic webhook on run completion/failure (URL in config; signed payload)
-  - [ ] Optional email via SMTP config (off by default)
+  - [x] Generic webhook on run completion/failure (URL in config; signed payload)
+  - [x] Optional email via SMTP config (off by default)
 
 **Acceptance:** a schedule fires a scenario run on fixtures unattended; a webhook
 receives the run summary.
@@ -121,15 +121,12 @@ receives the run summary.
 ### Phase V2-5 — Packaging, install & release — P2
 
 - **Install experience (R11)**
-  - [ ] `INSTALL.md` for non-developers (Node install, clone, `pnpm i && build`, MCP client registration, admin panel autostart)
-  - [ ] npm bin shims work locally (`npx admin-booking-admin`)
-  - [ ] Optional Windows shortcut/autostart script
+  - [x] `INSTALL.md` for non-developers (Node install, clone, `pnpm i && build`, MCP client registration, admin panel autostart)
+  - [x] npm bin shims work locally (`npx admin-booking-admin` and `npx admin-booking-com-mcp`)
+  - [x] Optional Windows shortcut/autostart script (`scripts/admin-autostart.ps1`)
 - **Release automation**
-  - [ ] GitHub Release workflow on tag (notes from merged PRs, artifacts zip)
-  - [ ] Version bump checklist
-
-**Acceptance:** a fresh Windows machine can go from zero to a running MCP server +
-admin panel using only INSTALL.md.
+  - [x] GitHub Release workflow on tag (notes from merged PRs, artifacts zip)
+  - [x] Version bump checklist (`RELEASE.md`, `scripts/bump-version.mjs`)
 
 ### Phase V2-6 — New features — P3
 

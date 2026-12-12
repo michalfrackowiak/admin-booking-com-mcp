@@ -3,7 +3,7 @@ import { z, ZodError } from "zod";
 import { AppError } from "@abm/core";
 import type { CdpBrowserProvider } from "@abm/browser";
 import type { Config, Logger } from "@abm/core";
-import type { Database, DatasetRepo, RunRepo, ScenarioRepo } from "@abm/storage";
+import type { Database, DatasetRepo, RunRepo, ScenarioRepo, ScheduleRepo } from "@abm/storage";
 import type { RunManager } from "./run-manager.js";
 
 export interface Deps {
@@ -11,7 +11,7 @@ export interface Deps {
   log: Logger;
   config: Config;
   db: Database;
-  repos: { scenarios: ScenarioRepo; runs: RunRepo; datasets: DatasetRepo };
+  repos: { scenarios: ScenarioRepo; runs: RunRepo; datasets: DatasetRepo; schedules: ScheduleRepo };
   runManager: RunManager;
 }
 
@@ -250,6 +250,67 @@ export function buildServer(deps: Deps): McpServer {
         return ds
           ? text({ name, createdAt: ds.createdAt, records: ds.records })
           : fail({ code: "E_STORAGE", message: `No dataset named ${name}` });
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+
+  // ---- scheduled runs (roadmap_v2 V2-4) ----
+  server.registerTool(
+    "schedule_list",
+    {
+      title: "List schedules",
+      description: "List scheduled scenario runs (daily HH:MM or interval-based) with their enabled state.",
+      inputSchema: {},
+    },
+    async () => {
+      try {
+        return text({ schedules: repos.schedules.list() });
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "schedule_set",
+    {
+      title: "Create or update schedule",
+      description:
+        "Create (or update, with id) a scheduled run: dailyTime 'HH:MM' local, or every N minutes. Enabled by default. Runs through the same single-run lock as manual runs.",
+      inputSchema: {
+        id: z.string().optional(),
+        scenarioId: z.string().min(1),
+        dailyTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+        intervalMinutes: z.number().int().min(1).max(60 * 24 * 30).optional(),
+        enabled: z.boolean().optional(),
+      },
+    },
+    async ({ id, scenarioId, dailyTime, intervalMinutes, enabled }) => {
+      try {
+        if (!dailyTime && !intervalMinutes) {
+          throw new AppError("E_SCHEMA_VALIDATION", "Provide dailyTime ('HH:MM') or intervalMinutes");
+        }
+        repos.scenarios.getOrThrow(scenarioId); // must exist
+        const schedule = repos.schedules.upsert({ id, scenarioId, dailyTime: dailyTime ?? null, intervalMinutes: intervalMinutes ?? null, enabled });
+        return text({ saved: schedule.id });
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "schedule_delete",
+    {
+      title: "Delete schedule",
+      description: "Remove a scheduled run by id.",
+      inputSchema: { id: z.string().min(1) },
+    },
+    async ({ id }) => {
+      try {
+        return repos.schedules.delete(id) ? text({ deleted: id }) : fail({ code: "E_STORAGE", message: `No schedule ${id}` });
       } catch (e) {
         return fail(e);
       }

@@ -54,6 +54,18 @@ const MIGRATIONS: string[] = [
     acquired_at TEXT NOT NULL
   );
   `,
+  // 002 scheduled runs (roadmap_v2 V2-4)
+  `
+  CREATE TABLE IF NOT EXISTS schedules (
+    id TEXT PRIMARY KEY,
+    scenario_id TEXT NOT NULL REFERENCES scenarios(id),
+    daily_time TEXT,
+    interval_minutes INTEGER,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    last_run_at TEXT,
+    created_at TEXT NOT NULL
+  );
+  `,
 ];
 
 export class Database {

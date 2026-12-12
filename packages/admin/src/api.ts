@@ -5,15 +5,16 @@ import { basename, join, normalize } from "node:path";
 import { AppError, parseScenario, toAppError, type Config, type Logger } from "@abm/core";
 import type { CdpBrowserProvider } from "@abm/browser";
 import { Recorder, type DraftStep } from "@abm/recorder";
-import type { Database, DatasetRepo, RunRepo, ScenarioRepo } from "@abm/storage";
-import type { RunManager } from "@abm/mcp-server";
+import type { Database, DatasetRepo, RunRepo, ScenarioRepo, ScheduleRepo } from "@abm/storage";
+import type { RunManager, Scheduler } from "@abm/mcp-server";
 
 export interface AdminDeps {
   provider: CdpBrowserProvider;
   config: Config;
   log: Logger;
-  repos: { scenarios: ScenarioRepo; runs: RunRepo; datasets: DatasetRepo };
+  repos: { scenarios: ScenarioRepo; runs: RunRepo; datasets: DatasetRepo; schedules: ScheduleRepo };
   runManager: RunManager;
+  scheduler?: Scheduler;
   db: Database;
 }
 
@@ -202,6 +203,25 @@ export function createApi(deps: AdminDeps): (req: IncomingMessage, res: ServerRe
           "content-disposition": `attachment; filename="${basename(path)}"`,
         });
         return void res.end(await readFile(path));
+      }
+
+      // ---- scheduled runs (roadmap_v2 V2-4) ----
+      if (parts[1] === "schedules") {
+        const sid = parts[2];
+        if (method === "GET" && !sid) return json(200, { schedules: repos.schedules.list() });
+        if (method === "PUT") {
+          const schedule = repos.schedules.upsert({
+            id: sid,
+            scenarioId: String(body.scenarioId ?? ""),
+            dailyTime: body.dailyTime ? String(body.dailyTime) : null,
+            intervalMinutes: body.intervalMinutes != null ? Number(body.intervalMinutes) : null,
+            enabled: body.enabled === undefined ? true : Boolean(body.enabled),
+          });
+          return json(200, { saved: schedule.id });
+        }
+        if (method === "DELETE" && sid) {
+          return repos.schedules.delete(sid) ? json(200, { deleted: sid }) : json(404, { code: "E_STORAGE", message: `No schedule ${sid}` });
+        }
       }
 
       // ---- session status ----

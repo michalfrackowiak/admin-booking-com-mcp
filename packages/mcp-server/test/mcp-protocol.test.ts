@@ -8,7 +8,7 @@ import { buildServer, type Deps } from "../src/server.js";
 import { RunManager } from "../src/run-manager.js";
 import type { CdpBrowserProvider } from "@abm/browser";
 import type { Config, Logger, StepExecutor } from "@abm/core";
-import { Database, DatasetRepo, RunRepo, ScenarioRepo } from "@abm/storage";
+import { Database, DatasetRepo, RunRepo, ScenarioRepo, ScheduleRepo } from "@abm/storage";
 
 let dir: string;
 let db: Database;
@@ -39,7 +39,7 @@ function fakeExecutor(): StepExecutor {
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "abm-mcp-"));
   db = new Database(join(dir, "test.db"));
-  const repos = { scenarios: new ScenarioRepo(db), runs: new RunRepo(db), datasets: new DatasetRepo(db) };
+  const repos = { scenarios: new ScenarioRepo(db), runs: new RunRepo(db), datasets: new DatasetRepo(db), schedules: new ScheduleRepo(db) };
   const config = {
     stepTimeoutMs: 5000,
     stepDelayMs: 0,
@@ -82,6 +82,9 @@ describe("MCP protocol surface", () => {
       "scenario_list",
       "scenario_run",
       "scenario_save",
+      "schedule_delete",
+      "schedule_list",
+      "schedule_set",
     ]);
   });
 
@@ -183,5 +186,27 @@ describe("MCP protocol surface", () => {
     expect(msg.role).toBe("user");
     expect((msg.content as { type: string; text: string }).text).toContain("guided");
     expect((msg.content as { type: string; text: string }).text).toContain("dry run");
+  });
+
+  // Roadmap_v2 V2-4: schedule management via MCP.
+  it("creates, lists and deletes schedules", async () => {
+    await client.callTool({
+      name: "scenario_save",
+      arguments: { scenario: { id: "sched-scenario", name: "Sched", steps: [{ type: "log", message: "hi" }] } },
+    });
+    const savedRes = await client.callTool({ name: "schedule_set", arguments: { scenarioId: "sched-scenario", dailyTime: "07:30" } });
+    const saved = JSON.parse((savedRes.content as Array<{ text: string }>)[0]!.text) as { saved: string };
+    expect(saved.saved).toBeTruthy();
+
+    const listRes = await client.callTool({ name: "schedule_list", arguments: {} });
+    const list = JSON.parse((listRes.content as Array<{ text: string }>)[0]!.text) as { schedules: Array<Record<string, unknown>> };
+    expect(list.schedules[0]).toMatchObject({ scenarioId: "sched-scenario", dailyTime: "07:30", enabled: true });
+
+    // missing trigger kind is rejected
+    const bad = await client.callTool({ name: "schedule_set", arguments: { scenarioId: "sched-scenario" } });
+    expect(bad.isError).toBe(true);
+
+    const delRes = await client.callTool({ name: "schedule_delete", arguments: { id: saved.saved } });
+    expect(JSON.parse((delRes.content as Array<{ text: string }>)[0]!.text)).toEqual({ deleted: saved.saved });
   });
 });
